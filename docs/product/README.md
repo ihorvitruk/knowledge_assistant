@@ -15,5 +15,5 @@ so Git history shows how the product grew.
 | 4 | [Chat](epics/04-chat/epic.md) | past chats, new chat, model choice, what was searched and found | approved |
 | 5 | [Rating](epics/05-rating/epic.md) | a rating on each answer that feeds the evals | approved |
 | 6 | [Evals](epics/06-evals/epic.md) | the reference set from manual searches, metrics, baseline, gate | approved |
-| 7 | Tracing | time, tokens and every search step for each answer | not written |
-| 8 | Setup | a README and a few commands that start everything | not written |
+| 7 | [Tracing](epics/07-tracing/epic.md) | time, tokens and every search step for each answer | approved |
+| 8 | [Setup](epics/08-setup/epic.md) | a README and a few commands that start everything | approved |
