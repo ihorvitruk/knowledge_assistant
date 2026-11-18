@@ -2,7 +2,7 @@
 
 Status: approved
 
-A reference set built from Ihor's own manual searches, one command that scores the system on it,
+A reference set built from careful manual searches, one command that scores the system on it,
 and a gate that stops any change that makes it worse.
 
 ## Stories
