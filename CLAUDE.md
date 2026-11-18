@@ -7,6 +7,7 @@ A learning project: every part is built from scratch and explained.
 
 - Brief: https://claude.ai/artifact/TXXThDMxZvqe2wuWR4dJA8
 - Product: https://claude.ai/artifact/Miu5Ti31YhChBBpXEmqYxd
+- Architecture: https://claude.ai/artifact/8KDKAnRZXnBhovEtTH9NgP
 
 Each document has a "For a new session: start here" section. Start from the latest phase's document.
 
