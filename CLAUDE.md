@@ -10,6 +10,12 @@ A learning project: every part is built from scratch and explained.
 
 Each document has a "For a new session: start here" section. Start from the latest phase's document.
 
+The docs are the live working copy for review and comments. The repository is the record:
+once Ihor approves a story, write it to `docs/product/epics/<NN-epic>/stories/<id>-<name>.md`
+(and its epic to `epic.md`, the status table to `docs/product/README.md`) and commit it on its own,
+one commit per story, so Git history shows how the project grew. Later phases follow the same pattern
+under `docs/`. Commit often: one small, meaningful change per commit.
+
 ## Which model does which phase
 
 | Phase | Model |
