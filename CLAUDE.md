@@ -29,7 +29,10 @@ warn Ihor and ask whether to switch models before going on.
 
 ## Rules
 
-- Documents and code in English; chat with Ihor in Ukrainian.
+- Everything in English: documents, code, comments, examples, test data and commit messages.
+  No other language and no non-English words anywhere in the project; the only exception is the chat
+  with Ihor, held in the language he writes in. Where input and output may differ in language,
+  say "any language", never name one.
 - One question at a time; small steps; explain before building.
 - Every implementation step is a lesson: theory, then code, then a check.
 - Evals run after every implementation step once the assistant returns answers.
