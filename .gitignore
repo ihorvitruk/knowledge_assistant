@@ -1,0 +1,4 @@
+# Books and ZIM files are large and personal: keep them out of Git
+library/books/*
+library/zim/*
+!library/**/.gitkeep
