@@ -1,0 +1,19 @@
+# Product
+
+Epics and user stories with acceptance criteria for V1.
+The live working copy for review and comments is the Product doc:
+https://claude.ai/artifact/Miu5Ti31YhChBBpXEmqYxd
+
+These files are the record: each approved story is written here and committed on its own,
+so Git history shows how the product grew.
+
+| # | Epic | What it delivers | Status |
+| --- | --- | --- | --- |
+| 1 | [Book library](epics/01-book-library/epic.md) | books in `library/books/` are indexed once and re-indexed when they change | approved |
+| 2 | [Wikipedia search](epics/02-wikipedia-search/epic.md) | search in every configured ZIM, with keywords translated into English | approved |
+| 3 | Answer with sources | an answer in the question's language, with citations, or "I don't know" | not written |
+| 4 | Chat | past chats, new chat, model choice, what was searched and found | not written |
+| 5 | Rating | a rating on each answer that feeds the evals | not written |
+| 6 | Evals | the reference set from manual searches, metrics, baseline, gate | not written |
+| 7 | Tracing | time, tokens and every search step for each answer | not written |
+| 8 | Setup | a README and a few commands that start everything | not written |
