@@ -12,7 +12,7 @@ so Git history shows how the product grew.
 | 1 | [Book library](epics/01-book-library/epic.md) | books in `library/books/` are indexed once and re-indexed when they change | approved |
 | 2 | [Wikipedia search](epics/02-wikipedia-search/epic.md) | search in every configured ZIM, with keywords translated into English | approved |
 | 3 | [Answer with sources](epics/03-answer-with-sources/epic.md) | an answer in the question's language, with citations, or "I don't know" | approved |
-| 4 | Chat | past chats, new chat, model choice, what was searched and found | not written |
+| 4 | [Chat](epics/04-chat/epic.md) | past chats, new chat, model choice, what was searched and found | approved |
 | 5 | Rating | a rating on each answer that feeds the evals | not written |
 | 6 | Evals | the reference set from manual searches, metrics, baseline, gate | not written |
 | 7 | Tracing | time, tokens and every search step for each answer | not written |
