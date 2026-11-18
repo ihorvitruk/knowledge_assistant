@@ -2,3 +2,6 @@
 library/books/*
 library/zim/*
 !library/**/.gitkeep
+
+# macOS folder metadata
+.DS_Store
