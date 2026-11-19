@@ -14,7 +14,7 @@ These files are the record: each accepted ADR is written here and committed on i
 | [0005](adr/0005-reranker.md) | Reranker | accepted |
 | [0006](adr/0006-wikipedia-search-through-kiwix.md) | Wikipedia search through Kiwix | accepted |
 | [0007](adr/0007-answer-pipeline.md) | Answer pipeline: framework or plain code | accepted |
-| 0008 | API and streaming | proposed |
+| [0008](adr/0008-api-no-streaming-in-v1.md) | API, no streaming in V1 | accepted |
 | 0009 | Chat UI | not written |
 | 0010 | Chat store | not written |
 | 0011 | Tracing | not written |
