@@ -1,0 +1,21 @@
+# Architecture
+
+How V1 is built. The live working copy, with the component and answer-flow diagrams, is the
+Architecture doc: https://claude.ai/artifact/8KDKAnRZXnBhovEtTH9NgP
+
+These files are the record: each accepted ADR is written here and committed on its own.
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0001](adr/0001-where-code-and-models-run.md) | Where our code and the models run | accepted |
+| 0002 | Model runtime | proposed |
+| 0003 | Answer model | not written |
+| 0004 | Book index: embeddings, vector store, hybrid search | not written |
+| 0005 | Reranker | not written |
+| 0006 | Wikipedia search through Kiwix | not written |
+| 0007 | Answer pipeline: framework or plain code | not written |
+| 0008 | API and streaming | not written |
+| 0009 | Chat UI | not written |
+| 0010 | Chat store | not written |
+| 0011 | Tracing | not written |
+| 0012 | Config and how the stack starts | not written |
