@@ -8,8 +8,8 @@ These files are the record: each accepted ADR is written here and committed on i
 | ADR | Decision | Status |
 | --- | --- | --- |
 | [0001](adr/0001-where-code-and-models-run.md) | Where our code and the models run | accepted |
-| 0002 | Model runtime | proposed |
-| 0003 | Answer model | not written |
+| [0002](adr/0002-model-runtime.md) | Model runtime | accepted |
+| 0003 | Answer model | proposed |
 | 0004 | Book index: embeddings, vector store, hybrid search | not written |
 | 0005 | Reranker | not written |
 | 0006 | Wikipedia search through Kiwix | not written |
