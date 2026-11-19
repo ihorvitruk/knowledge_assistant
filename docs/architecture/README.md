@@ -10,8 +10,8 @@ These files are the record: each accepted ADR is written here and committed on i
 | [0001](adr/0001-where-code-and-models-run.md) | Where our code and the models run | accepted |
 | [0002](adr/0002-model-runtime.md) | Model runtime | accepted |
 | [0003](adr/0003-answer-model.md) | Answer model | accepted |
-| 0004 | Book index: embeddings, vector store, hybrid search | proposed |
-| 0005 | Reranker | not written |
+| [0004](adr/0004-book-index.md) | Book index: embeddings, vector store, hybrid search | accepted |
+| 0005 | Reranker | proposed |
 | 0006 | Wikipedia search through Kiwix | not written |
 | 0007 | Answer pipeline: framework or plain code | not written |
 | 0008 | API and streaming | not written |
