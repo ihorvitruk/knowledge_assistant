@@ -17,5 +17,5 @@ These files are the record: each accepted ADR is written here and committed on i
 | [0008](adr/0008-api-no-streaming-in-v1.md) | API, no streaming in V1 | accepted |
 | [0009](adr/0009-chat-ui.md) | Chat UI | accepted |
 | [0010](adr/0010-chat-store.md) | Chat store | accepted |
-| 0011 | Tracing | proposed |
-| 0012 | Config and how the stack starts | not written |
+| [0011](adr/0011-tracing.md) | Tracing | accepted |
+| 0012 | Config and how the stack starts | proposed |
