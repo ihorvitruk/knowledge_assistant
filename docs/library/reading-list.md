@@ -50,19 +50,19 @@ Core plus textbooks is about 7.5 GB on top of Wikipedia; everything listed is ab
 
 ## Books (`library/books/`)
 
-Free to download from their publishers. Check each file has a text layer (no scans) before adding it.
+Downloaded on 2026-11-19 unless marked otherwise; every file was checked for a text layer.
 
-| Book | Publisher | Subject |
-| --- | --- | --- |
-| Where There Is No Doctor | Hesperian, https://hesperian.org | village medicine and first aid |
-| Where There Is No Dentist | Hesperian, https://hesperian.org | dental care |
-| Where Women Have No Doctor | Hesperian, https://hesperian.org | women's health |
-| ATP 3-50.21 Survival (successor of FM 21-76) | US Army, https://armypubs.army.mil | survival: fire, water, food, shelter, edible and poisonous plants |
-| The Ship Captain's Medical Guide | UK Maritime and Coastguard Agency, https://www.gov.uk | medical care with no doctor on hand |
-| College Physics 2e | OpenStax, https://openstax.org | physics |
-| Chemistry 2e | OpenStax, https://openstax.org | chemistry |
-| Astronomy 2e | OpenStax, https://openstax.org | astronomy |
-| Anatomy and Physiology 2e | OpenStax, https://openstax.org | the human body |
+| Book | Source | Subject | Status |
+| --- | --- | --- | --- |
+| ATP 3-50.21 Survival (2018, successor of FM 21-76) | US Army, copy at https://irp.fas.org/doddir/army/atp3-50-21.pdf | survival: fire, water, food, shelter, edible and poisonous plants | in library |
+| The Ship Captain's Medical Guide, 22nd edition | UK Maritime and Coastguard Agency, https://www.gov.uk/government/publications/the-ship-captains-medical-guide | medical care with no doctor on hand | in library, 15 chapter files; this edition is withdrawn and replaced by the 23rd |
+| College Physics 2e | OpenStax, https://openstax.org | physics | in library |
+| Chemistry 2e | OpenStax, https://openstax.org | chemistry | in library |
+| Astronomy 2e | OpenStax, https://openstax.org | astronomy | in library |
+| Anatomy and Physiology 2e | OpenStax, https://openstax.org | the human body | in library |
+| SAS Survival Handbook, revised edition (2009) | Ihor's own copy | survival | in library |
+| Where There Is No Doctor | Hesperian, https://hesperian.org | village medicine and first aid | not downloaded: the full PDF is sold; chapters can be read free on the Hesperian HealthWiki |
+| Where There Is No Dentist | Hesperian, https://hesperian.org | dental care | not downloaded, same reason |
+| Where Women Have No Doctor | Hesperian, https://hesperian.org | women's health | not downloaded, same reason |
 
-Books Ihor adds from his own copies, for example the SAS Survival Handbook, are listed here
-by title only once added.
+The OpenStax PDFs are large because of their images; their text is a small share of the size.
