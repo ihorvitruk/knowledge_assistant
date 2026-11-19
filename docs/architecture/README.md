@@ -13,8 +13,8 @@ These files are the record: each accepted ADR is written here and committed on i
 | [0004](adr/0004-book-index.md) | Book index: embeddings, vector store, hybrid search | accepted |
 | [0005](adr/0005-reranker.md) | Reranker | accepted |
 | [0006](adr/0006-wikipedia-search-through-kiwix.md) | Wikipedia search through Kiwix | accepted |
-| 0007 | Answer pipeline: framework or plain code | proposed |
-| 0008 | API and streaming | not written |
+| [0007](adr/0007-answer-pipeline.md) | Answer pipeline: framework or plain code | accepted |
+| 0008 | API and streaming | proposed |
 | 0009 | Chat UI | not written |
 | 0010 | Chat store | not written |
 | 0011 | Tracing | not written |
