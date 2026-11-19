@@ -19,3 +19,41 @@ These files are the record: each accepted ADR is written here and committed on i
 | [0010](adr/0010-chat-store.md) | Chat store | accepted |
 | [0011](adr/0011-tracing.md) | Tracing | accepted |
 | [0012](adr/0012-config-layout-and-start.md) | Config, layout and how the stack starts | accepted |
+
+## Memory budget
+
+Everything fits in 48 GB with about 10–15 GB to spare before Langfuse; Langfuse is the one unknown and
+is measured first. Only one answer model is loaded at a time.
+
+| What | Runs on | Memory | How we know |
+| --- | --- | --- | --- |
+| macOS and open apps | — | 8–10 GB | estimate |
+| Answer model weights, `qwen3.8:27b` | Ollama, GPU | 18 GB | size on disk |
+| Answer model context cache, about 16K tokens | Ollama, GPU | 2–4 GB | estimate; measured in the first answer step |
+| bge-m3 and the reranker, half precision, with PyTorch | our code, GPU | 3–4 GB | estimate; measured in the first search step |
+| Qdrant with the book index | Docker | under 1 GB | the books hold about 15.6 million characters, about 10,000 passages |
+| kiwix-serve with 13 ZIM files | Docker | under 1 GB | estimate; it reads the files from disk |
+| Postgres | Docker | under 0.5 GB | estimate |
+| Langfuse stack | Docker | not known | measured first; its docs suggest a 16 GiB machine for the whole stack |
+| **Total without Langfuse** | | **33–38 GB** | |
+
+- macOS lets the GPU use only part of the memory, by default roughly three quarters (about 36 GB here).
+  The model, its cache and the two small models together need about 23–26 GB, within that limit.
+- Docker Desktop gets a fixed memory limit (about 8 GB) so the services cannot squeeze the model.
+- Ollama keeps one model loaded (`OLLAMA_MAX_LOADED_MODELS=1`); the model comparison (ADR 0003) loads
+  the candidates one after another.
+- If Langfuse needs more than what is left, ADR 0011 switches to Phoenix.
+
+## Open questions
+
+None of these blocks the implementation plan; each is answered by a measurement in an early step and
+written back into its ADR.
+
+| Question | Answered in | ADR |
+| --- | --- | --- |
+| How much memory does the Langfuse stack take with the model loaded? Langfuse or Phoenix? | the first tracing step | 0011 |
+| Which Ollama engine, llama.cpp or MLX, is faster on our long prompts? | the model comparison | 0002, 0003 |
+| Which model is the smallest that passes the gate? | the model comparison | 0003 |
+| Do all 13 ZIM files carry a full-text index? | the first Kiwix step | 0006 |
+| How do sources and details ride along with a message in assistant-ui? | the first UI step | 0009 |
+| Are the starting numbers right: 400-token passages, 30 + 30 candidates, top 8, 3 articles per ZIM? | the first search eval | 0004, 0005, 0006 |
