@@ -48,6 +48,9 @@ https://download.kiwix.org/zim/ on 2026-11-18.
 
 Core plus textbooks is about 7.5 GB on top of Wikipedia; everything listed is about 18 GB.
 
+In the library: Wikipedia, every Core file and every science textbook file, downloaded on 2026-11-19
+and checked against the sha256 Kiwix publishes. The optional files are not downloaded.
+
 ## Books (`library/books/`)
 
 Downloaded on 2026-11-19 unless marked otherwise; every file was checked for a text layer.
