@@ -15,5 +15,5 @@ with every claim tied to a citation, or says "I don't know".
 
 ## Out of this epic
 
-Streaming the answer into the chat (Epic 4), follow-up questions that use the earlier chat
+Streaming the answer into the chat (V1.1), follow-up questions that use the earlier chat
 (in V1 each question stands alone), answers from the model's own knowledge.
