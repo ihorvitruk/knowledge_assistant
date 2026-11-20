@@ -5,3 +5,12 @@ library/zim/*
 
 # macOS folder metadata
 .DS_Store
+
+# Personal settings: config.example.toml is the committed template
+config.toml
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+*.egg-info/

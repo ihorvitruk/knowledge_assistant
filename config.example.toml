@@ -1,0 +1,16 @@
+# Copy this file to config.toml and change what you need.
+# config.toml is ignored by Git. Every value below is the default, so the
+# defaults work without any file at all.
+#
+# A setting can also come from an environment variable, which wins over this
+# file: KA_<SECTION>__<NAME>, for example KA_OLLAMA__ANSWER_MODEL=gemma4:31b
+
+[library]
+# Where the books and the ZIM files live (relative to where you run `knowledge_assistant`).
+books_dir = "library/books"
+zim_dir = "library/zim"
+
+[ollama]
+# Ollama's OpenAI-compatible API (ADR 0002) and the model that writes answers (ADR 0003).
+base_url = "http://localhost:11434/v1"
+answer_model = "qwen3.8:27b"

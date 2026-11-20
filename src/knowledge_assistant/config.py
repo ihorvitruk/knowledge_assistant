@@ -1,0 +1,67 @@
+"""Typed settings for the whole project.
+
+Where a value comes from, strongest first:
+
+1. environment variables, for example `KA_OLLAMA__ANSWER_MODEL=gemma4:31b`
+2. `config.toml` in the current folder, if it exists
+3. the defaults written in this file
+
+A wrong type or an unknown key is an error at start, never silently ignored.
+"""
+
+from pathlib import Path
+
+from pydantic import BaseModel, ConfigDict, Field
+from pydantic_settings import (
+    BaseSettings,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+    TomlConfigSettingsSource,
+)
+
+CONFIG_FILE = "config.toml"
+
+
+class Section(BaseModel):
+    """One `[section]` of the config file. Unknown keys are an error."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class LibrarySettings(Section):
+    books_dir: Path = Path("library/books")
+    zim_dir: Path = Path("library/zim")
+
+
+class OllamaSettings(Section):
+    base_url: str = "http://localhost:11434/v1"
+    answer_model: str = "qwen3.8:27b"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="KA_",
+        env_nested_delimiter="__",
+        toml_file=CONFIG_FILE,
+        extra="forbid",
+    )
+
+    library: LibrarySettings = Field(default_factory=LibrarySettings)
+    ollama: OllamaSettings = Field(default_factory=OllamaSettings)
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        # The order of this tuple is the order of priority.
+        return (init_settings, env_settings, TomlConfigSettingsSource(settings_cls))
+
+
+def load_settings() -> Settings:
+    """Read the settings; raises pydantic's ValidationError if they are not valid."""
+    return Settings()

@@ -19,7 +19,14 @@ The docs are the live working copy for review and comments. The repository is th
 once Ihor approves a story, write it to `docs/product/epics/<NN-epic>/stories/<id>-<name>.md`
 (and its epic to `epic.md`, the status table to `docs/product/README.md`) and commit it on its own,
 one commit per story, so Git history shows how the project grew. Later phases follow the same pattern
-under `docs/`. Commit often: one small, meaningful change per commit.
+under `docs/`.
+
+## Commits
+
+- Never commit on your own. Ihor reviews the changes in his editor first and says when to commit.
+- When he does: one implementation step is one commit, with everything the step produced together
+  (the lesson, the code, the tests, the plan status). Do not split a step into several commits.
+- Do not push, and do not undo or rewrite commits, unless he asks.
 
 ## Which model does which phase
 
