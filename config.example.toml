@@ -14,3 +14,14 @@ zim_dir = "library/zim"
 # Ollama's OpenAI-compatible API (ADR 0002) and the model that writes answers (ADR 0003).
 base_url = "http://localhost:11434/v1"
 answer_model = "qwen3.8:27b"
+
+[services]
+# Where the services from docker-compose.yml listen. The ports are published on
+# 127.0.0.1 only, so they cannot be reached from the network.
+qdrant_url = "http://localhost:6333"
+kiwix_url = "http://localhost:8080"
+postgres_host = "localhost"
+postgres_port = 5432
+postgres_user = "knowledge_assistant"
+postgres_password = "knowledge_assistant" # local database only
+postgres_database = "knowledge_assistant"

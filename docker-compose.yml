@@ -1,0 +1,50 @@
+# The services our code talks to (ADR 0001, ADR 0004, ADR 0006, ADR 0010).
+# Our own Python code and Ollama run natively on the Mac, not here.
+#
+#   docker compose up -d      start everything in the background
+#   docker compose ps         what is running
+#   docker compose logs kiwix show the log of one service
+#   docker compose down       stop and remove the containers; the data stays
+#
+# Never run `docker compose down -v`: it also deletes the volumes, that is,
+# the book index and the chats.
+
+name: knowledge_assistant
+
+services:
+  # Vector database for the book passages (ADR 0004).
+  qdrant:
+    image: qdrant/qdrant:v1.20.2
+    ports:
+      - "127.0.0.1:6333:6333" # REST API
+      - "127.0.0.1:6334:6334" # gRPC API
+    volumes:
+      - qdrant_storage:/qdrant/storage
+    restart: unless-stopped
+
+  # Serves every ZIM file in library/zim: search, and the pages that citations link to (ADR 0006).
+  kiwix:
+    image: ghcr.io/kiwix/kiwix-serve:3.8.2
+    command: ["*.zim"]
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./library/zim:/data:ro
+    restart: unless-stopped
+
+  # Chats, answers and ratings (ADR 0010). The login is for this local database only.
+  postgres:
+    image: postgres:18.7
+    environment:
+      POSTGRES_USER: knowledge_assistant
+      POSTGRES_PASSWORD: knowledge_assistant
+      POSTGRES_DB: knowledge_assistant
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    restart: unless-stopped
+
+volumes:
+  qdrant_storage:
+  postgres_data:

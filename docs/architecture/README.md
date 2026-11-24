@@ -39,7 +39,8 @@ is measured first. Only one answer model is loaded at a time.
 
 - macOS lets the GPU use only part of the memory, by default roughly three quarters (about 36 GB here).
   The model, its cache and the two small models together need about 23–26 GB, within that limit.
-- Docker Desktop gets a fixed memory limit (about 8 GB) so the services cannot squeeze the model.
+- The Docker VM (Colima here) gets a fixed 8 GiB (`colima start --cpu 4 --memory 8`) so the services
+  cannot squeeze the model. Measured in step 1: Qdrant, Kiwix and Postgres together use about 75 MB at rest.
 - Ollama keeps one model loaded (`OLLAMA_MAX_LOADED_MODELS=1`); the model comparison (ADR 0003) loads
   the candidates one after another.
 - If Langfuse needs more than what is left, ADR 0011 switches to Phoenix.

@@ -13,6 +13,19 @@ def test_defaults_work_without_a_config_file():
     assert settings.library.zim_dir == Path("library/zim")
     assert settings.ollama.base_url == "http://localhost:11434/v1"
     assert settings.ollama.answer_model == "qwen3.8:27b"
+    assert settings.services.qdrant_url == "http://localhost:6333"
+    assert settings.services.kiwix_url == "http://localhost:8080"
+    assert settings.services.postgres_host == "localhost"
+    assert settings.services.postgres_port == 5432
+
+
+def test_the_postgres_password_is_a_secret_that_prints_as_stars(monkeypatch):
+    monkeypatch.setenv("KA_SERVICES__POSTGRES_PASSWORD", "s3cret-pw")
+    settings = load_settings()
+
+    assert settings.services.postgres_password.get_secret_value() == "s3cret-pw"
+    assert str(settings.services.postgres_password) == "**********"
+    assert "s3cret-pw" not in repr(settings)
 
 
 def test_values_come_from_config_toml():

@@ -11,7 +11,7 @@ A wrong type or an unknown key is an error at start, never silently ignored.
 
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -33,6 +33,23 @@ class LibrarySettings(Section):
     zim_dir: Path = Path("library/zim")
 
 
+class ServicesSettings(Section):
+    """Where the services from docker-compose.yml listen.
+
+    The defaults match docker-compose.yml, and a test keeps them in step.
+    The Postgres login is for the local database only: the port is published
+    on 127.0.0.1, so it is not reachable from the network.
+    """
+
+    qdrant_url: str = "http://localhost:6333"
+    kiwix_url: str = "http://localhost:8080"
+    postgres_host: str = "localhost"
+    postgres_port: int = 5432
+    postgres_user: str = "knowledge_assistant"
+    postgres_password: SecretStr = SecretStr("knowledge_assistant")
+    postgres_database: str = "knowledge_assistant"
+
+
 class OllamaSettings(Section):
     base_url: str = "http://localhost:11434/v1"
     answer_model: str = "qwen3.8:27b"
@@ -48,6 +65,7 @@ class Settings(BaseSettings):
 
     library: LibrarySettings = Field(default_factory=LibrarySettings)
     ollama: OllamaSettings = Field(default_factory=OllamaSettings)
+    services: ServicesSettings = Field(default_factory=ServicesSettings)
 
     @classmethod
     def settings_customise_sources(

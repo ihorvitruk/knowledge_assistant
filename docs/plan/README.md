@@ -32,7 +32,7 @@ Steps run on Sonnet; eval design and code review run on Opus.
 | # | Step | What runs at the end | Theory | Stories, ADRs | Status |
 | --- | --- | --- | --- | --- | --- |
 | 0 | Project skeleton | `uv run knowledge_assistant --version`; settings load from `config.toml` | uv and Python packaging, typed config | 8.2; ADR 0012 | done |
-| 1 | Services in Docker | `docker compose up -d` starts Qdrant, Kiwix, Postgres; `knowledge_assistant check` sees them | containers, volumes, ports; Docker on a Mac and the GPU | 8.3, 8.4; ADR 0001 | not started |
+| 1 | Services in Docker | `docker compose up -d` starts Qdrant, Kiwix, Postgres; `knowledge_assistant check` sees them | containers, volumes, ports; Docker on a Mac and the GPU | 8.3, 8.4; ADR 0001 | done |
 | 2 | First LLM call | `knowledge_assistant ask --no-search` answers from the model; time to first token, tokens and memory printed | how inference works: tokens, prefill and decode, quantization, the context cache | ADRs 0002, 0003 | not started |
 | 3 | Read the books | `knowledge_assistant books --dry-run` lists each book with its text size, and the skipped files with reasons | PDF, EPUB, DOCX and TXT inside; text layers | 1.1, 1.5 | not started |
 | 4 | Split into passages | passages of about 400 tokens with title, author, page or chapter | chunking strategies and their trade-offs | 1.3; ADR 0004 | not started |
