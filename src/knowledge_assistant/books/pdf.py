@@ -66,4 +66,8 @@ def read_pdf(path: Path) -> Book:
 
     title = " ".join(clean_text(metadata.get("Title", "")).split())
     author = " ".join(clean_text(metadata.get("Author", "")).split())
-    return Book(path, "pdf", title or path.stem, author or None, tuple(units), removed_lines)
+    return Book(
+        path, "pdf", title or path.stem, author or None, tuple(units), removed_lines,
+        title_from="metadata" if title else "file name",
+        author_from="metadata" if author else "none",
+    )

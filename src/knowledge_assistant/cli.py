@@ -5,19 +5,33 @@ import sys
 import time
 from collections.abc import Iterator, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 from importlib.metadata import version
 
 from pydantic import BaseModel, ValidationError
 
-from knowledge_assistant.books import Book, BookSkipped, LibraryError, SkippedFile, read_book, read_library
+from knowledge_assistant.books import (
+    Book,
+    BookSkipped,
+    Catalog,
+    CatalogError,
+    LibraryError,
+    SkippedFile,
+    load_catalog,
+    read_book,
+    read_library,
+)
+from knowledge_assistant.books.titles import fill as fill_titles
+from knowledge_assistant.books.titles import pending as pending_titles
 from knowledge_assistant.books import report as books_report
 from knowledge_assistant.checks import run_checks
-from knowledge_assistant.embeddings import Embedder, EmbedderMissing
-from knowledge_assistant.embeddings import report as embeddings_report
 from knowledge_assistant.config import CONFIG_FILE, Settings, load_settings
 from knowledge_assistant.passages import TokenizerMissing, load_token_counter, make_passages, tokenizer_path
 from knowledge_assistant.passages import report as passages_report
-from knowledge_assistant.llm import LLMError, format_stats, loaded_model_info, stream_chat
+from knowledge_assistant.llm import LLMError, chat_json, format_stats, loaded_model_info, stream_chat
+
+if TYPE_CHECKING:  # the model code imports PyTorch, which is slow; commands that need it import it themselves
+    from knowledge_assistant.embeddings import Embedder
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -35,6 +49,14 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", metavar="command")
     commands.add_parser("config", help="show the settings in effect")
     commands.add_parser("check", help="check that the services are running and ready")
+    catalog = commands.add_parser(
+        "catalog", help="show the title and author each book will be cited with"
+    )
+    catalog.add_argument(
+        "--fill",
+        action="store_true",
+        help="let the local model read the title pages of books that lack a title or an author",
+    )
     books = commands.add_parser("books", help="read the books in the library")
     books.add_argument(
         "--dry-run",
@@ -123,6 +145,93 @@ def check_setup() -> int:
     return EXIT_OK if all(result.ok for result in results) else EXIT_FAILED
 
 
+def read_catalog(settings: Settings) -> Catalog | None:
+    """Load the catalog of titles and authors, or print what is wrong with it and return None."""
+    try:
+        return load_catalog(settings.library.catalog, settings.library.catalog_auto)
+    except CatalogError as error:
+        print(f"knowledge_assistant: {error}", file=sys.stderr)
+        return None
+
+
+def _fill_titles(settings: Settings, catalog: Catalog, books: list[Book], root: Path) -> bool:
+    """Ask the model about the books that need it. Returns False if the model could not be asked."""
+    todo = pending_titles(books, root, catalog)
+    if not todo:
+        print("nothing to fill: every book has a title and an author from the catalog, the file, or an earlier run")
+        print()
+        return True
+
+    model = settings.ollama.answer_model
+    print(f"asking {model} to read the first pages of {len(todo)} books (about 10 seconds each)")
+
+    def show(number: int, total: int, result) -> None:
+        print(f"[{number}/{total}] {result.name}")
+        if result.title:
+            print(f"    title: {result.title}")
+        if result.author:
+            print(f"    author: {result.author}")
+        for claim in result.rejected:
+            print(f"    not printed in the book: {claim}")
+        if not result.title and not result.author and not result.rejected:
+            print("    nothing in the first pages that can be used")
+        sys.stdout.flush()
+
+    try:
+        fill_titles(
+            books,
+            root,
+            catalog,
+            lambda system, user: chat_json(settings, system, user),
+            model,
+            on_result=show,
+        )
+    except LLMError as error:
+        print(f"knowledge_assistant: {error}", file=sys.stderr)
+        return False
+    print()
+    return True
+
+
+def show_catalog(fill: bool = False) -> int:
+    settings = read_settings()
+    if settings is None:
+        return EXIT_USAGE
+    catalog = read_catalog(settings)
+    if catalog is None:
+        return EXIT_FAILED
+
+    root = settings.library.books_dir
+    try:
+        results = list(read_library(root, catalog))
+    except LibraryError as error:
+        print(f"knowledge_assistant: {error}", file=sys.stderr)
+        return EXIT_FAILED
+
+    books = [item for item in results if isinstance(item, Book)]
+    if fill:
+        if not _fill_titles(settings, catalog, books, root):
+            return EXIT_FAILED
+        books = [catalog.apply(book, root) for book in books]  # with what was just found
+
+    for book in books:
+        for line in books_report.catalog_lines_for(root, book):
+            print(line)
+    print()
+    names = [book.path.relative_to(root).as_posix() for book in books]
+    for line in books_report.catalog_lines(
+        root,
+        books,
+        settings.library.catalog,
+        catalog.unmatched(names),
+        len(results) - len(books),
+        catalog.exists,
+        fillable=len(pending_titles(books, root, catalog)),
+    ):
+        print(line)
+    return EXIT_OK
+
+
 def list_books(dry_run: bool) -> int:
     settings = read_settings()
     if settings is None:
@@ -135,11 +244,14 @@ def list_books(dry_run: bool) -> int:
         return EXIT_USAGE
 
     root = settings.library.books_dir
+    catalog = read_catalog(settings)
+    if catalog is None:
+        return EXIT_FAILED
     started = time.perf_counter()
     books: list[Book] = []
     skipped: list[SkippedFile] = []
     try:
-        results = read_library(root)
+        results = read_library(root, catalog)
         print(books_report.header())
         for item in results:
             if isinstance(item, Book):
@@ -176,17 +288,21 @@ def cut_passages(path: Path | None, show: int) -> int:
         print(f"knowledge_assistant: {error}", file=sys.stderr)
         return EXIT_FAILED
 
+    catalog = read_catalog(settings)
+    if catalog is None:
+        return EXIT_FAILED
+    books_dir = settings.library.books_dir
     started = time.perf_counter()
     try:
         if path is not None and path.is_file():
             root = path.parent
             try:
-                results = iter([read_book(path)])
+                results = iter([catalog.apply(read_book(path), books_dir)])
             except BookSkipped as skipped:
                 results = iter([SkippedFile(path, str(skipped))])
         else:
-            root = path or settings.library.books_dir
-            results = read_library(root)
+            root = path or books_dir
+            results = read_library(root, catalog, catalog_root=books_dir)
     except LibraryError as error:
         print(f"knowledge_assistant: {error}", file=sys.stderr)
         return EXIT_FAILED
@@ -229,6 +345,9 @@ def embed_texts(texts: list[str], bench: int | None) -> int:
         )
         return EXIT_USAGE
 
+    from knowledge_assistant.embeddings import Embedder, EmbedderMissing
+    from knowledge_assistant.embeddings import report as embeddings_report
+
     models = settings.models
     folder = models.dir / models.embedding
     started = time.perf_counter()
@@ -259,7 +378,9 @@ def embed_texts(texts: list[str], bench: int | None) -> int:
     return EXIT_OK
 
 
-def _benchmark(settings: Settings, embedder: Embedder, count: int) -> int:
+def _benchmark(settings: Settings, embedder: "Embedder", count: int) -> int:
+    from knowledge_assistant.embeddings import report as embeddings_report
+
     try:
         count_tokens = load_token_counter(
             tokenizer_path(settings.models.dir, settings.models.embedding)
@@ -347,6 +468,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return show_config()
     if args.command == "check":
         return check_setup()
+    if args.command == "catalog":
+        return show_catalog(args.fill)
     if args.command == "books":
         return list_books(args.dry_run)
     if args.command == "passages":

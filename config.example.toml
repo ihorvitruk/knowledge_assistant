@@ -9,6 +9,11 @@
 # Where the books and the ZIM files live (relative to where you run `knowledge_assistant`).
 books_dir = "library/books"
 zim_dir = "library/zim"
+# A file where you write the title and author of books whose files do not say (see
+# library/catalog.example.toml). It need not exist.
+catalog = "library/catalog.toml"
+# Where the program keeps the titles it found out for itself (a cache; safe to delete).
+catalog_auto = "library/catalog.auto.json"
 
 [ollama]
 # Ollama's OpenAI-compatible API (ADR 0002) and the model that writes answers (ADR 0003).

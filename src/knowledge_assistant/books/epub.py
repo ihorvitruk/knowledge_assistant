@@ -86,4 +86,8 @@ def read_epub(path: Path) -> Book:
 
         title = _first_text(package, f"{DC}title")
         author = _first_text(package, f"{DC}creator")
-        return Book(path, "epub", clean_text(title) if title else path.stem, author, tuple(units))
+        return Book(
+            path, "epub", clean_text(title) if title else path.stem, author, tuple(units),
+            title_from="metadata" if title else "file name",
+            author_from="metadata" if author else "none",
+        )

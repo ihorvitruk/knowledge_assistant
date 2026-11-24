@@ -43,3 +43,58 @@ def summary_lines(books: list[Book], skipped: list[SkippedFile], seconds: float)
         f"or {passages:,} passages of {TOKENS_PER_PASSAGE} tokens (an estimate)",
         f"took {seconds:.1f} s",
     ]
+
+
+# --- the catalog report -------------------------------------------------------------------
+
+
+def catalog_lines_for(root: Path, book: Book) -> list[str]:
+    """Two lines for a book: where its title comes from and which file; then the title and author.
+
+    The title is never cut: chapters of one guide differ only at the end of the title.
+    """
+    name = book.path.relative_to(root).as_posix()
+    author = book.author or "(no author)"
+    return [f"[{book.title_from}] {name}", f"    {book.title} | {author}"]
+
+
+def catalog_lines(
+    root: Path,
+    books: list[Book],
+    catalog_file: Path,
+    unmatched: list[str],
+    unreadable: int,
+    has_catalog: bool,
+    fillable: int = 0,
+) -> list[str]:
+    from_catalog = sum(book.title_from == "catalog" for book in books)
+    from_files = sum(book.title_from == "metadata" for book in books)
+    from_names = sum(book.title_from == "file name" for book in books)
+    from_model = sum(book.title_from == "auto" for book in books)
+    title_word = "title" if from_catalog == 1 else "titles"
+    lines = [
+        f"{_plural(len(books), 'book')}: {from_catalog} {title_word} from the catalog, "
+        f"{from_files} from the files, {from_names} from the file name"
+        + (f", {from_model} found by the model" if from_model else "")
+    ]
+    if fillable:
+        lines.append(
+            f"{_plural(fillable, 'book')} can be filled in automatically: "
+            "run knowledge_assistant catalog --fill"
+        )
+    if from_names:
+        verb = "has" if from_names == 1 else "have"
+        lines.append(
+            f"{_plural(from_names, 'book')} {verb} no title of its own; its citations show the file name. "
+            f"Add it to {catalog_file}"
+        )
+    for pattern in unmatched:
+        lines.append(f"catalog: '{pattern}' matches no file in {root}")
+    if not has_catalog:
+        lines.append(
+            f"no catalog file at {catalog_file}; copy {catalog_file.with_name('catalog.example.toml')} "
+            "to start one"
+        )
+    if unreadable:
+        lines.append(f"{unreadable:,} files could not be read; see: knowledge_assistant books --dry-run")
+    return lines

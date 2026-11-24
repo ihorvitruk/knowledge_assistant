@@ -36,6 +36,8 @@ class Book:
     author: str | None
     units: tuple[Unit, ...]
     removed_lines: int = 0  # running headers and footers taken out of the pages
+    title_from: str = "file name"  # "metadata" (the file knows it), "catalog" or "file name"
+    author_from: str = "none"  # "metadata", "catalog" or "none"
 
     @property
     def characters(self) -> int:

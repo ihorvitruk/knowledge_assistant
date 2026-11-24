@@ -114,12 +114,14 @@ def fake_ollama():
         server.requests  # what the code under test sent
 
     `chat_status` and `chat_error` make the chat endpoint fail; `loaded` is the
-    list of models that `/api/ps` reports.
+    list of models that `/api/ps` reports; `replies` are the answers to chats that are not
+    streamed, one after another (the last one repeats).
     """
     servers: list[ThreadingHTTPServer] = []
 
-    def start(*, chunks=(), chat_status=200, chat_error="", loaded=()) -> FakeOllama:
+    def start(*, chunks=(), chat_status=200, chat_error="", loaded=(), replies=()) -> FakeOllama:
         fake = FakeOllama(base_url="")
+        remaining = list(replies)
 
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self):
@@ -128,6 +130,27 @@ def fake_ollama():
                 if chat_status != 200:
                     data = json.dumps({"error": {"message": chat_error}}).encode()
                     self.send_response(chat_status)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
+                if not fake.requests[-1].get("stream"):
+                    # A chat that is not streamed: one JSON answer, the next of `replies`.
+                    reply = remaining.pop(0) if len(remaining) > 1 else (remaining[0] if remaining else "")
+                    data = json.dumps(
+                        {
+                            "id": "chatcmpl-test",
+                            "object": "chat.completion",
+                            "created": 0,
+                            "model": "test-model",
+                            "choices": [
+                                {"index": 0, "message": {"role": "assistant", "content": reply}, "finish_reason": "stop"}
+                            ],
+                            "usage": {"prompt_tokens": 5, "completion_tokens": 5, "total_tokens": 10},
+                        }
+                    ).encode()
+                    self.send_response(200)
                     self.send_header("Content-Type", "application/json")
                     self.send_header("Content-Length", str(len(data)))
                     self.end_headers()

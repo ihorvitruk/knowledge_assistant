@@ -1,0 +1,27 @@
+# A catalog of titles and authors for your books. You do not have to write one: the program reads
+# the first pages of books that have no usable title or author and fills them in itself (run
+# `uv run knowledge_assistant catalog --fill`). Write entries only to correct it, or to set what the
+# book does not print. To start, copy this file to library/catalog.toml (which Git ignores, like
+# your books).
+#
+# Why: a citation under an answer names the book, and the title and the author inside a
+# file are often wrong or missing (a PDF can say its title is "Chapter 1"). Whatever you
+# write here wins over what the file says. Check the result with:
+#
+#     uv run knowledge_assistant catalog
+#
+# Each entry is the path of a book inside library/books, in square brackets and quotes,
+# and below it a title and an author. Both are optional: write only what the file gets wrong.
+
+["my-book.pdf"]
+title = "The Real Title of My Book"
+author = "Jane Author"
+
+# A pattern names many books at once: here every PDF in the folder "my-guide".
+# Entries apply from the top down and a later entry overrides an earlier one, field by field,
+# so put the pattern first and a single book's own entry after it.
+["my-guide/*.pdf"]
+author = "The Publisher"
+
+["my-guide/chapter-3.pdf"]
+title = "My Guide, chapter 3: Water"

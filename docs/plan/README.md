@@ -37,10 +37,11 @@ Steps run on Sonnet; eval design and code review run on Opus.
 | 3 | Read the books | `knowledge_assistant books --dry-run` lists each book with its text size, and the skipped files with reasons | PDF, EPUB, DOCX and TXT inside; text layers | 1.1, 1.5 | done |
 | 4 | Split into passages | passages of about 400 tokens with title, author, page or chapter | chunking strategies and their trade-offs | 1.3; ADR 0004 | done |
 | 5 | Embeddings | bge-m3 on the GPU turns a passage into a meaning vector and a word-weight vector; speed and memory printed | embeddings, dense and sparse vectors, similarity | ADR 0004 | done |
+| 5.1 | Book catalog | every book gets a title and author for citations: a catalog you may write, and a local model that reads the first pages, checked by code, cached | data you extract vs declare, verifying LLM output, caching | 5 | done |
 | 6 | Index the books | `knowledge_assistant index` fills Qdrant; a second run does only what changed | vector databases, HNSW, file fingerprints | 1.1, 1.2, 1.5 | not started |
 | 7 | Hybrid book search | `knowledge_assistant search books "..."` returns passages found by meaning and by exact words | BM25 and sparse search, hybrid search, reciprocal rank fusion | 1.4 | not started |
 | 8 | Wikipedia search | `knowledge_assistant zims` lists the ZIM files; `knowledge_assistant search wiki "..."` returns passages with links | ZIM files and Kiwix, full-text search, HTML to text | 2.1, 2.3; ADR 0006 | not started |
-| 9 | Keywords into English | a question in any language gives English keywords as JSON | structured output, prompt design | 2.2 | not started |
+| 9 | Keywords into English | a question in any language gives English keywords as JSON | structured output, prompt design (Ollama's mlx engine has no structured output: prompt for JSON and parse, see `llm.chat_json`) | 2.2 | not started |
 | 10 | Rerank both sources | `knowledge_assistant search "..."` returns the top 8 from books and Wikipedia together, within 15 s | bi-encoders and cross-encoders, why rerank | ADR 0005 | not started |
 | 11 | Answer with sources | `knowledge_assistant ask "..."` answers in the question's language with citations, or says "I don't know" | RAG prompting, grounding, prompt injection | 3.1–3.5; ADR 0007 | not started |
 | 12 | Evals: the lesson and the set | the evals lesson; 25 reference questions built by Claude, a sample checked by Ihor | evals for interviews (story 6.6) | 6.1, 6.6 | not started |

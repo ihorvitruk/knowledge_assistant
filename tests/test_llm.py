@@ -6,6 +6,7 @@ from knowledge_assistant.llm import (
     Generation,
     LLMError,
     LoadedModel,
+    chat_json,
     format_stats,
     loaded_model_info,
     stream_chat,
@@ -260,3 +261,51 @@ def test_the_report_copes_with_unknown_numbers():
     report = "\n".join(format_stats("m", generation, None))
 
     assert "unknown" in report
+
+
+# --- an answer in JSON ---------------------------------------------------------------
+
+
+def test_a_json_answer_is_returned_as_a_dictionary(fake_ollama):
+    server = fake_ollama(replies=['{"title": "A", "author": null}'])
+
+    assert chat_json(settings_for(server.base_url), "system text", "user text") == {"title": "A", "author": None}
+
+
+def test_the_json_may_be_wrapped_in_a_code_block_or_in_words(fake_ollama):
+    server = fake_ollama(replies=['Here it is:\n```json\n{"title": "A"}\n```\nHope that helps.'])
+
+    assert chat_json(settings_for(server.base_url), "s", "u") == {"title": "A"}
+
+
+def test_an_answer_that_is_not_json_is_asked_for_again(fake_ollama):
+    server = fake_ollama(replies=["I cannot say.", '{"title": "A"}'])
+
+    assert chat_json(settings_for(server.base_url), "s", "u") == {"title": "A"}
+    assert len(server.requests) == 2
+
+
+def test_an_answer_that_is_never_json_is_an_error(fake_ollama):
+    server = fake_ollama(replies=["I cannot say."])
+
+    with pytest.raises(LLMError, match="JSON"):
+        chat_json(settings_for(server.base_url), "s", "u")
+
+
+def test_the_request_is_plain_exact_and_without_thinking(fake_ollama):
+    server = fake_ollama(replies=["{}"])
+
+    chat_json(settings_for(server.base_url), "the rules", "the pages")
+
+    (body,) = server.requests
+    assert body["messages"] == [
+        {"role": "system", "content": "the rules"},
+        {"role": "user", "content": "the pages"},
+    ]
+    assert body["temperature"] == 0 and body["reasoning_effort"] == "none"
+    assert not body.get("stream")
+
+
+def test_a_json_chat_with_ollama_not_running_gives_a_clear_error(free_port):
+    with pytest.raises(LLMError, match="Ollama"):
+        chat_json(settings_for(f"http://127.0.0.1:{free_port}/v1"), "s", "u")

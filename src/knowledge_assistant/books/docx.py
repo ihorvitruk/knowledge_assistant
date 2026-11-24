@@ -75,4 +75,8 @@ def read_docx(path: Path) -> Book:
     units = units_from_blocks(blocks)
     if not units:
         raise BookSkipped("no text found in the DOCX")
-    return Book(path, "docx", title or path.stem, author, tuple(units))
+    return Book(
+        path, "docx", title or path.stem, author, tuple(units),
+        title_from="metadata" if title else "file name",
+        author_from="metadata" if author else "none",
+    )

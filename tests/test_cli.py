@@ -438,7 +438,204 @@ def test_embed_bench_without_a_library_fails_with_the_folder_name(capsys, monkey
     assert "does not exist" in capsys.readouterr().err
 
 
+# --- catalog -----------------------------------------------------------------
+
+
+def make_catalog_library() -> None:
+    """Two books: one whose PDF knows its title, one that falls back to its file name."""
+    from builders import make_pdf
+
+    books = Path("library/books")
+    (books / "guide").mkdir(parents=True)
+    (books / "known.pdf").write_bytes(make_pdf(["Some text here."], title="Known Title", author="Known Author"))
+    (books / "guide" / "chap1.pdf").write_bytes(make_pdf(["More text here."]))
+
+
+def book_lines(out: str, file_name: str) -> str:
+    """The two lines of a book in the catalog report, as one text."""
+    lines = out.splitlines()
+    first = next(number for number, line in enumerate(lines) if line.endswith(file_name))
+    return lines[first] + "\n" + lines[first + 1]
+
+
+def test_catalog_lists_each_book_with_its_title_author_and_where_they_come_from(capsys):
+    make_catalog_library()
+    Path("library/catalog.toml").write_text(
+        '["guide/chap1.pdf"]\ntitle = "The Guide, chapter 1"\nauthor = "The Agency"\n'
+    )
+
+    assert main(["catalog"]) == 0
+
+    out = capsys.readouterr().out
+    known = book_lines(out, "known.pdf")
+    assert "[metadata]" in known and "Known Title | Known Author" in known
+    chapter = book_lines(out, "guide/chap1.pdf")
+    assert "[catalog]" in chapter and "The Guide, chapter 1 | The Agency" in chapter
+    assert "2 books: 1 title from the catalog, 1 from the files" in out
+
+
+def test_catalog_never_cuts_a_long_title(capsys):
+    make_catalog_library()
+    long_title = "The Guide, chapter 1: " + "a very long chapter name " * 6
+    Path("library/catalog.toml").write_text(f'["guide/chap1.pdf"]\ntitle = "{long_title.strip()}"\n')
+
+    main(["catalog"])
+
+    assert long_title.strip() in capsys.readouterr().out
+
+
+def test_a_book_without_an_author_says_so(capsys):
+    make_catalog_library()
+
+    main(["catalog"])
+
+    assert "| (no author)" in book_lines(capsys.readouterr().out, "guide/chap1.pdf")
+
+
+def test_catalog_warns_about_books_that_use_their_file_name(capsys):
+    make_catalog_library()
+
+    assert main(["catalog"]) == 0
+
+    out = capsys.readouterr().out
+    assert "file name" in out
+    assert "1 book has no title" in out and "library/catalog.toml" in out
+
+
+def test_catalog_names_entries_that_match_no_file(capsys):
+    make_catalog_library()
+    Path("library/catalog.toml").write_text('["gone.pdf"]\ntitle = "X"\n')
+
+    assert main(["catalog"]) == 0
+
+    assert "'gone.pdf' matches no file" in capsys.readouterr().out
+
+
+def test_catalog_without_a_catalog_file_says_how_to_start_one(capsys):
+    make_catalog_library()
+
+    main(["catalog"])
+
+    assert "no catalog file" in capsys.readouterr().out
+
+
+def test_catalog_with_an_invalid_file_stops_with_a_clear_message(capsys):
+    make_catalog_library()
+    Path("library/catalog.toml").write_text('["known.pdf"]\ntitel = "X"\n')
+
+    assert main(["catalog"]) == 1
+
+    err = capsys.readouterr().err
+    assert "catalog.toml" in err and "titel" in err
+
+
+def test_the_catalog_file_can_be_named_in_the_settings(capsys):
+    make_catalog_library()
+    Path("mine.toml").write_text('["known.pdf"]\ntitle = "From my file"\n')
+    Path("config.toml").write_text('[library]\ncatalog = "mine.toml"\n')
+
+    main(["catalog"])
+
+    assert "From my file" in capsys.readouterr().out
+
+
+def test_a_title_from_the_catalog_reaches_the_citation_of_a_passage(capsys, monkeypatch):
+    make_passage_library(monkeypatch)
+    Path("library/catalog.toml").write_text('["notes.txt"]\ntitle = "My Notes"\nauthor = "Me"\n')
+
+    assert main(["passages", "--show", "1"]) == 0
+
+    assert 'cite as: "My Notes", Me' in capsys.readouterr().out
+
+
+# --- catalog --fill -----------------------------------------------------------------------
+
+
+def make_untitled_library() -> None:
+    """One text book that prints its title and author on its first page and has no metadata."""
+    Path("library/books").mkdir(parents=True)
+    Path("library/books/notes.txt").write_text("Survival Handbook\nby Jane Author\n\nBoil water first.")
+
+
+def test_fill_asks_the_model_about_a_book_and_remembers_the_verified_answer(capsys, monkeypatch, fake_ollama):
+    make_untitled_library()
+    server = fake_ollama(replies=['{"title": "Survival Handbook", "author": "Jane Author"}'])
+    use_ollama(monkeypatch, server)
+
+    assert main(["catalog", "--fill"]) == 0
+
+    out = capsys.readouterr().out
+    assert "[1/1] notes.txt" in out and "title: Survival Handbook" in out and "author: Jane Author" in out
+    assert "[auto] notes.txt" in out and "Survival Handbook | Jane Author" in out
+    assert Path("library/catalog.auto.json").is_file()
+
+
+def test_a_second_fill_has_nothing_to_ask(capsys, monkeypatch, fake_ollama):
+    make_untitled_library()
+    server = fake_ollama(replies=['{"title": "Survival Handbook", "author": "Jane Author"}'])
+    use_ollama(monkeypatch, server)
+    main(["catalog", "--fill"])
+    capsys.readouterr()
+
+    assert main(["catalog", "--fill"]) == 0
+
+    assert "nothing to fill" in capsys.readouterr().out
+    assert len(server.requests) == 1
+
+
+def test_what_the_model_makes_up_is_not_used_and_the_run_says_so(capsys, monkeypatch, fake_ollama):
+    make_untitled_library()
+    server = fake_ollama(replies=['{"title": "The Great Survival Book", "author": "Jane Author"}'])
+    use_ollama(monkeypatch, server)
+
+    assert main(["catalog", "--fill"]) == 0
+
+    out = capsys.readouterr().out
+    assert "not printed in the book: title: The Great Survival Book" in out
+    assert "[file name] notes.txt" in out and "author: Jane Author" in out
+
+
+def test_fill_without_ollama_stops_and_says_what_to_do(capsys, monkeypatch, free_port):
+    make_untitled_library()
+    monkeypatch.setenv("KA_OLLAMA__BASE_URL", f"http://127.0.0.1:{free_port}/v1")
+
+    assert main(["catalog", "--fill"]) == 1
+
+    assert "Ollama" in capsys.readouterr().err
+    assert not Path("library/catalog.auto.json").exists()
+
+
+def test_catalog_says_how_many_books_can_still_be_filled(capsys):
+    make_untitled_library()
+
+    assert main(["catalog"]) == 0
+
+    assert "1 book can be filled in automatically: run knowledge_assistant catalog --fill" in capsys.readouterr().out
+
+
+def test_fill_leaves_books_that_the_catalog_already_covers(capsys, monkeypatch, fake_ollama):
+    make_untitled_library()
+    Path("library/catalog.toml").write_text('["notes.txt"]\ntitle = "Mine"\nauthor = "Me"\n')
+    server = fake_ollama(replies=["{}"])
+    use_ollama(monkeypatch, server)
+
+    assert main(["catalog", "--fill"]) == 0
+
+    assert "nothing to fill" in capsys.readouterr().out and server.requests == []
+
+
 def test_running_without_a_command_shows_help(capsys):
     assert main([]) == 2
 
     assert "usage: knowledge_assistant" in capsys.readouterr().err
+
+
+def test_commands_that_do_not_need_the_model_do_not_load_pytorch():
+    # PyTorch takes seconds to import and prints warnings, so only the embed command loads it.
+    import subprocess
+    import sys
+
+    code = "import sys, knowledge_assistant.cli; print('torch' in sys.modules)"
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+
+    assert result.stdout.strip() == "False"

@@ -17,3 +17,9 @@ __pycache__/
 
 # Model files for our own code (tokenizer, embedding model): large, downloaded once
 models/
+
+# Your own catalog of book titles and authors; catalog.example.toml is the template
+library/catalog.toml
+
+# Titles the program found out by itself: a cache that is built again when missing
+library/catalog.auto.json

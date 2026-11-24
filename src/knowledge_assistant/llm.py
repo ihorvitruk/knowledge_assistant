@@ -7,9 +7,11 @@ how much memory the model takes; it is optional and never used to answer.
 """
 
 import json
+import re
 import time
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 import openai
@@ -72,12 +74,7 @@ def stream_chat(
     model's default. `clock` is replaceable so tests can script the time.
     """
     ollama = settings.ollama
-    client = openai.OpenAI(
-        base_url=ollama.base_url,
-        api_key="ollama",  # the client needs a key; Ollama ignores it
-        timeout=ollama.timeout_seconds,
-        max_retries=0,  # a retry would hide a problem and distort the timings
-    )
+    client = _client(settings)
     extra_body = {"reasoning_effort": thinking} if thinking else None
 
     text = ""
@@ -86,7 +83,7 @@ def stream_chat(
     prompt_tokens = cached_tokens = completion_tokens = None
 
     start = clock()
-    try:
+    with _translate_errors(settings):
         stream = client.chat.completions.create(
             model=ollama.answer_model,
             messages=messages,
@@ -120,6 +117,34 @@ def stream_chat(
                 text += piece
                 if on_text:
                     on_text(piece)
+    return Generation(
+        text=text,
+        thinking_characters=thinking_characters,
+        prompt_tokens=prompt_tokens,
+        cached_prompt_tokens=cached_tokens,
+        completion_tokens=completion_tokens,
+        seconds_to_first_token=first_token,
+        seconds_to_first_answer_token=first_answer_token,
+        seconds_total=clock() - start,
+    )
+
+
+def _client(settings: Settings) -> openai.OpenAI:
+    ollama = settings.ollama
+    return openai.OpenAI(
+        base_url=ollama.base_url,
+        api_key="ollama",  # the client needs a key; Ollama ignores it
+        timeout=ollama.timeout_seconds,
+        max_retries=0,  # a retry would hide a problem and distort the timings
+    )
+
+
+@contextmanager
+def _translate_errors(settings: Settings) -> Iterator[None]:
+    """Turn the errors of the OpenAI client into an LLMError that says what to do."""
+    ollama = settings.ollama
+    try:
+        yield
     except openai.APIConnectionError as error:
         raise LLMError(
             f"cannot reach Ollama at {ollama.base_url}: {str(error).rstrip('.')}. "
@@ -136,16 +161,42 @@ def stream_chat(
     except openai.OpenAIError as error:
         raise LLMError(f"the answer from Ollama was cut short: {error}") from error
 
-    return Generation(
-        text=text,
-        thinking_characters=thinking_characters,
-        prompt_tokens=prompt_tokens,
-        cached_prompt_tokens=cached_tokens,
-        completion_tokens=completion_tokens,
-        seconds_to_first_token=first_token,
-        seconds_to_first_answer_token=first_answer_token,
-        seconds_total=clock() - start,
-    )
+
+def parse_json_object(text: str) -> dict | None:
+    """The first JSON object in the text, or None. Models often wrap it in a code block or in words."""
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end < start:
+        return None
+    try:
+        data = json.loads(text[start : end + 1])
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def chat_json(
+    settings: Settings, system: str, user: str, *, thinking: str | None = "none", attempts: int = 2
+) -> dict:
+    """Ask the model for one JSON object, with no thinking and no randomness.
+
+    Ollama's MLX engine cannot force the shape of an answer (structured output is
+    "unavailable"), so the prompt asks for JSON and the reply is parsed here; one
+    that is not JSON is asked for again.
+    """
+    client = _client(settings)
+    extra_body = {"reasoning_effort": thinking} if thinking else None
+    with _translate_errors(settings):
+        for _ in range(attempts):
+            response = client.chat.completions.create(
+                model=settings.ollama.answer_model,
+                messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+                temperature=0,
+                extra_body=extra_body,
+            )
+            data = parse_json_object(response.choices[0].message.content or "")
+            if data is not None:
+                return data
+    raise LLMError("the model did not answer with a JSON object")
 
 
 def loaded_model_info(settings: Settings) -> LoadedModel | None:

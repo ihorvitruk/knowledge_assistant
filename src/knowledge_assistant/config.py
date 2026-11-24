@@ -32,6 +32,8 @@ class Section(BaseModel):
 class LibrarySettings(Section):
     books_dir: Path = Path("library/books")
     zim_dir: Path = Path("library/zim")
+    catalog: Path = Path("library/catalog.toml")  # titles and authors written by hand
+    catalog_auto: Path = Path("library/catalog.auto.json")  # titles the program found out itself
 
 
 class PassageSettings(Section):
