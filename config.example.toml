@@ -14,6 +14,8 @@ zim_dir = "library/zim"
 # Ollama's OpenAI-compatible API (ADR 0002) and the model that writes answers (ADR 0003).
 base_url = "http://localhost:11434/v1"
 answer_model = "qwen3.8:27b"
+# Seconds to wait for the model with no data arriving; it only catches a hung server.
+timeout_seconds = 600.0
 
 [services]
 # Where the services from docker-compose.yml listen. The ports are published on

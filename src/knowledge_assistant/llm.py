@@ -1,0 +1,218 @@
+"""Talking to the language model through the OpenAI-compatible API (ADR 0002).
+
+Our code only uses `POST /v1/chat/completions`, the standard OpenAI call, so
+moving from Ollama to another server later is a change of address in the
+config. The one exception is `loaded_model_info`, a diagnostic that asks Ollama
+how much memory the model takes; it is optional and never used to answer.
+"""
+
+import json
+import time
+import urllib.request
+from collections.abc import Callable
+from dataclasses import dataclass
+
+import openai
+
+from knowledge_assistant.config import Settings
+
+DIAGNOSTIC_TIMEOUT_SECONDS = 3
+
+
+class LLMError(Exception):
+    """The model could not be reached or refused the request; the text says what to do."""
+
+
+@dataclass(frozen=True)
+class Generation:
+    """One answer from the model, with the numbers that describe how it was made."""
+
+    text: str
+    thinking_characters: int = 0
+    prompt_tokens: int | None = None
+    cached_prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    seconds_to_first_token: float | None = None  # a thinking or an answer token
+    seconds_to_first_answer_token: float | None = None
+    seconds_total: float = 0.0
+
+    @property
+    def tokens_per_second(self) -> float | None:
+        """Speed of writing: the tokens after the first one, over the time they took."""
+        tokens = self.completion_tokens
+        if tokens is None or tokens < 2 or self.seconds_to_first_token is None:
+            return None
+        window = self.seconds_total - self.seconds_to_first_token
+        if window <= 0:
+            return None
+        return (tokens - 1) / window
+
+
+@dataclass(frozen=True)
+class LoadedModel:
+    size_bytes: int
+    gpu_bytes: int
+    context_length: int | None
+    runner: str | None
+
+
+def stream_chat(
+    settings: Settings,
+    messages: list[dict],
+    *,
+    thinking: str | None = None,
+    on_text: Callable[[str], None] | None = None,
+    clock: Callable[[], float] = time.perf_counter,
+) -> Generation:
+    """Send a chat to the model and read the answer as a stream of small pieces.
+
+    Streaming is how we measure the time to the first token. `on_text` is called
+    with each piece of the answer as it arrives. `thinking` is the standard
+    `reasoning_effort` level ("none" turns thinking off); None leaves the
+    model's default. `clock` is replaceable so tests can script the time.
+    """
+    ollama = settings.ollama
+    client = openai.OpenAI(
+        base_url=ollama.base_url,
+        api_key="ollama",  # the client needs a key; Ollama ignores it
+        timeout=ollama.timeout_seconds,
+        max_retries=0,  # a retry would hide a problem and distort the timings
+    )
+    extra_body = {"reasoning_effort": thinking} if thinking else None
+
+    text = ""
+    thinking_characters = 0
+    first_token = first_answer_token = None
+    prompt_tokens = cached_tokens = completion_tokens = None
+
+    start = clock()
+    try:
+        stream = client.chat.completions.create(
+            model=ollama.answer_model,
+            messages=messages,
+            stream=True,
+            stream_options={"include_usage": True},
+            extra_body=extra_body,
+        )
+        for chunk in stream:
+            if chunk.usage is not None:
+                prompt_tokens = chunk.usage.prompt_tokens
+                completion_tokens = chunk.usage.completion_tokens
+                details = chunk.usage.prompt_tokens_details
+                cached_tokens = details.cached_tokens if details else None
+            if not chunk.choices:
+                continue
+
+            delta = chunk.choices[0].delta
+            thought = getattr(delta, "reasoning", None) or getattr(delta, "reasoning_content", None)
+            piece = delta.content
+            if not thought and not piece:
+                continue
+
+            now = clock() - start
+            if first_token is None:
+                first_token = now
+            if thought:
+                thinking_characters += len(thought)
+            if piece:
+                if first_answer_token is None:
+                    first_answer_token = now
+                text += piece
+                if on_text:
+                    on_text(piece)
+    except openai.APIConnectionError as error:
+        raise LLMError(
+            f"cannot reach Ollama at {ollama.base_url}: {str(error).rstrip('.')}. "
+            "Is it running? Open the Ollama app or run: ollama serve"
+        ) from error
+    except openai.APIStatusError as error:
+        message = error.message
+        if error.status_code == 404 and "model" in message.lower() and "not found" in message.lower():
+            raise LLMError(
+                f"the model '{ollama.answer_model}' is not installed in Ollama. "
+                f"Get it with: ollama pull {ollama.answer_model}"
+            ) from error
+        raise LLMError(f"Ollama answered with an error: {message}") from error
+    except openai.OpenAIError as error:
+        raise LLMError(f"the answer from Ollama was cut short: {error}") from error
+
+    return Generation(
+        text=text,
+        thinking_characters=thinking_characters,
+        prompt_tokens=prompt_tokens,
+        cached_prompt_tokens=cached_tokens,
+        completion_tokens=completion_tokens,
+        seconds_to_first_token=first_token,
+        seconds_to_first_answer_token=first_answer_token,
+        seconds_total=clock() - start,
+    )
+
+
+def loaded_model_info(settings: Settings) -> LoadedModel | None:
+    """Ask Ollama how much memory the model takes (an Ollama-only call, for diagnostics).
+
+    Returns None when Ollama cannot be asked or the model is not loaded.
+    """
+    root = settings.ollama.base_url.rstrip("/").removesuffix("/v1")
+    wanted = settings.ollama.answer_model
+    names = {wanted, wanted if ":" in wanted else f"{wanted}:latest"}
+    try:
+        with urllib.request.urlopen(f"{root}/api/ps", timeout=DIAGNOSTIC_TIMEOUT_SECONDS) as reply:
+            models = json.load(reply).get("models", [])
+    except (OSError, ValueError, AttributeError):
+        return None
+
+    for model in models:
+        if model.get("name") in names or model.get("model") in names:
+            if "size" not in model:
+                return None
+            return LoadedModel(
+                size_bytes=model["size"],
+                gpu_bytes=model.get("size_vram", 0),
+                context_length=model.get("context_length"),
+                runner=model.get("runner"),
+            )
+    return None
+
+
+def format_stats(model: str, generation: Generation, loaded: LoadedModel | None) -> list[str]:
+    """The numbers of one answer, one line each, ready to print."""
+
+    def line(label: str, value: str) -> str:
+        return f"{label:<22}{value}"
+
+    def seconds(value: float | None, digits: int = 2) -> str:
+        return "unknown" if value is None else f"{value:.{digits}f} s"
+
+    def count(value: int | None) -> str:
+        return "unknown" if value is None else f"{value:,} tokens"
+
+    prompt = count(generation.prompt_tokens)
+    if generation.cached_prompt_tokens:
+        prompt += f" ({generation.cached_prompt_tokens:,} from the cache)"
+
+    lines = [
+        line("model", model),
+        line("prompt", prompt),
+        line("answer", count(generation.completion_tokens)),
+        line("time to first token", seconds(generation.seconds_to_first_token)),
+    ]
+    if generation.thinking_characters:
+        first, answer = generation.seconds_to_first_token, generation.seconds_to_first_answer_token
+        thinking = "unknown" if first is None or answer is None else seconds(answer - first, 1)
+        lines.append(line("thinking", f"{thinking}, about {generation.thinking_characters:,} characters"))
+        lines.append(line("time to first answer", seconds(answer)))
+    lines.append(line("total time", seconds(generation.seconds_total, 1)))
+    speed = generation.tokens_per_second
+    lines.append(line("speed", "unknown" if speed is None else f"{speed:.1f} tokens/s"))
+
+    if loaded is None:
+        lines.append(line("memory", "unknown (Ollama did not report it)"))
+    else:
+        parts = [f"{loaded.size_bytes / 1e9:.1f} GB loaded ({loaded.gpu_bytes / 1e9:.1f} GB on the GPU)"]
+        if loaded.context_length:
+            parts.append(f"context {loaded.context_length:,} tokens")
+        if loaded.runner:
+            parts.append(f"runner {loaded.runner}")
+        lines.append(line("memory", ", ".join(parts)))
+    return lines

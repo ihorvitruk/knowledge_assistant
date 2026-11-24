@@ -33,7 +33,7 @@ Steps run on Sonnet; eval design and code review run on Opus.
 | --- | --- | --- | --- | --- | --- |
 | 0 | Project skeleton | `uv run knowledge_assistant --version`; settings load from `config.toml` | uv and Python packaging, typed config | 8.2; ADR 0012 | done |
 | 1 | Services in Docker | `docker compose up -d` starts Qdrant, Kiwix, Postgres; `knowledge_assistant check` sees them | containers, volumes, ports; Docker on a Mac and the GPU | 8.3, 8.4; ADR 0001 | done |
-| 2 | First LLM call | `knowledge_assistant ask --no-search` answers from the model; time to first token, tokens and memory printed | how inference works: tokens, prefill and decode, quantization, the context cache | ADRs 0002, 0003 | not started |
+| 2 | First LLM call | `knowledge_assistant ask --no-search` answers from the model; time to first token, tokens and memory printed | how inference works: tokens, prefill and decode, quantization, the context cache | ADRs 0002, 0003 | done |
 | 3 | Read the books | `knowledge_assistant books --dry-run` lists each book with its text size, and the skipped files with reasons | PDF, EPUB, DOCX and TXT inside; text layers | 1.1, 1.5 | not started |
 | 4 | Split into passages | passages of about 400 tokens with title, author, page or chapter | chunking strategies and their trade-offs | 1.3; ADR 0004 | not started |
 | 5 | Embeddings | bge-m3 on the GPU turns a passage into a meaning vector and a word-weight vector; speed and memory printed | embeddings, dense and sparse vectors, similarity | ADR 0004 | not started |
@@ -46,7 +46,7 @@ Steps run on Sonnet; eval design and code review run on Opus.
 | 12 | Evals: the lesson and the set | the evals lesson; 25 reference questions built by Claude, a sample checked by Ihor | evals for interviews (story 6.6) | 6.1, 6.6 | not started |
 | 13 | Eval runner and baseline | `knowledge_assistant eval` scores search and answers, writes a report, compares runs; the first baseline is saved | hit@k, faithfulness, LLM-as-a-judge, regression gates | 6.2–6.5 | not started |
 | 14 | Tracing | every `knowledge_assistant ask` leaves a trace in Langfuse; its memory measured, or Phoenix instead | observability for interviews (story 7.5), OpenTelemetry | 7.1, 7.2, 7.4; ADR 0011 | not started |
-| 15 | Model comparison | every shortlisted model on both Ollama engines; the smallest that passes the gate is chosen | comparing models fairly | ADRs 0002, 0003 | not started |
+| 15 | Model comparison | every shortlisted model on both Ollama engines; the smallest that passes the gate is chosen. Also measure prefill on long prompts: in step 2 a 2,799-token prompt took 39.45 s to the first token on the mlx engine (about 71 tokens/s), and a RAG prompt is 3,000 to 4,000 tokens | comparing models fairly | ADRs 0002, 0003 | not started |
 | 16 | Chat store | chats and answers saved in Postgres through numbered SQL migrations | relational modelling, migrations | 4.3; ADR 0010 | not started |
 | 17 | API | `knowledge_assistant serve` answers `POST /api/chat` and the chat endpoints; Stop cancels the model | HTTP APIs with FastAPI, cancellation | 4.1, 4.3, 4.4; ADR 0008 | not started |
 | 18 | Chat UI | the chat in the browser: ask, Stop, past chats, model picker | React, TypeScript, assistant-ui | 4.1, 4.3, 4.4; ADR 0009 | not started |

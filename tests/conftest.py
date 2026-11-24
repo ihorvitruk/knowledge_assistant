@@ -1,6 +1,8 @@
+import json
 import os
 import socket
 import threading
+from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -51,9 +53,116 @@ def serve():
                 pass
 
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+        threading.Thread(
+            target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
+        ).start()
         servers.append(server)
         return f"http://127.0.0.1:{server.server_port}"
+
+    yield start
+
+    for server in servers:
+        server.shutdown()
+        server.server_close()
+
+
+@dataclass
+class FakeOllama:
+    """A fake Ollama: an OpenAI-style chat endpoint and `/api/ps`."""
+
+    base_url: str  # ends with /v1, like the setting `ollama.base_url`
+    requests: list[dict] = field(default_factory=list)  # JSON bodies of chat requests
+
+
+def chat_chunk(content: str = "", reasoning: str = "") -> dict:
+    """One streamed chunk of a chat answer, shaped like the OpenAI API."""
+    delta: dict = {"content": content}
+    if reasoning:
+        delta["reasoning"] = reasoning
+    return {
+        "id": "chatcmpl-test",
+        "object": "chat.completion.chunk",
+        "created": 0,
+        "model": "test-model",
+        "choices": [{"index": 0, "delta": delta, "finish_reason": None}],
+    }
+
+
+def usage_chunk(prompt: int, completion: int, cached: int = 0) -> dict:
+    """The last chunk, sent when the request asks for `include_usage`."""
+    return {
+        "id": "chatcmpl-test",
+        "object": "chat.completion.chunk",
+        "created": 0,
+        "model": "test-model",
+        "choices": [],
+        "usage": {
+            "prompt_tokens": prompt,
+            "completion_tokens": completion,
+            "total_tokens": prompt + completion,
+            "prompt_tokens_details": {"cached_tokens": cached},
+        },
+    }
+
+
+@pytest.fixture
+def fake_ollama():
+    """Start a fake Ollama. Usage:
+
+        server = fake_ollama(chunks=[chat_chunk("Hi"), usage_chunk(5, 1)])
+        server.base_url  # give this to the settings
+        server.requests  # what the code under test sent
+
+    `chat_status` and `chat_error` make the chat endpoint fail; `loaded` is the
+    list of models that `/api/ps` reports.
+    """
+    servers: list[ThreadingHTTPServer] = []
+
+    def start(*, chunks=(), chat_status=200, chat_error="", loaded=()) -> FakeOllama:
+        fake = FakeOllama(base_url="")
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers["Content-Length"]))
+                fake.requests.append(json.loads(body))
+                if chat_status != 200:
+                    data = json.dumps({"error": {"message": chat_error}}).encode()
+                    self.send_response(chat_status)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                for chunk in chunks:
+                    self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
+
+            def do_GET(self):
+                if self.path == "/api/ps":
+                    data = json.dumps({"models": list(loaded)}).encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                else:
+                    self.send_response(404)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(
+            target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
+        ).start()
+        servers.append(server)
+        fake.base_url = f"http://127.0.0.1:{server.server_port}/v1"
+        return fake
 
     yield start
 

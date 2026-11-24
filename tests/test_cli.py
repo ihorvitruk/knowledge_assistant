@@ -2,6 +2,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 import pytest
+from conftest import chat_chunk, usage_chunk
 
 from knowledge_assistant.cli import main
 
@@ -92,6 +93,91 @@ def test_check_stops_with_a_clear_message_on_a_bad_config(capsys):
     assert main(["check"]) == 2
 
     assert "services.qdrant_ulr" in capsys.readouterr().err
+
+
+# --- ask ---------------------------------------------------------------------
+
+
+def use_ollama(monkeypatch, server) -> None:
+    monkeypatch.setenv("KA_OLLAMA__BASE_URL", server.base_url)
+    monkeypatch.setenv("KA_OLLAMA__ANSWER_MODEL", "test-model")
+
+
+LOADED_MODEL = {
+    "name": "test-model",
+    "size": 18_492_894_936,
+    "size_vram": 18_492_894_936,
+    "context_length": 98304,
+    "runner": "mlx",
+}
+
+
+def test_ask_prints_only_the_answer_on_stdout_and_the_numbers_on_stderr(
+    capsys, monkeypatch, fake_ollama
+):
+    server = fake_ollama(
+        chunks=[chat_chunk("Hello"), chat_chunk(" there"), usage_chunk(5, 2)],
+        loaded=[LOADED_MODEL],
+    )
+    use_ollama(monkeypatch, server)
+
+    assert main(["ask", "--no-search", "Say hello."]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out == "Hello there\n"
+    assert "test-model" in captured.err
+    assert "time to first token" in captured.err
+    assert "tokens/s" in captured.err
+    assert "18.5 GB" in captured.err
+
+
+def test_ask_sends_the_question_to_the_model(capsys, monkeypatch, fake_ollama):
+    server = fake_ollama(chunks=[chat_chunk("Hi"), usage_chunk(5, 1)])
+    use_ollama(monkeypatch, server)
+
+    main(["ask", "--no-search", "What is a token?"])
+
+    (body,) = server.requests
+    assert body["messages"] == [{"role": "user", "content": "What is a token?"}]
+    assert "reasoning_effort" not in body
+
+
+def test_ask_passes_the_thinking_level_on(capsys, monkeypatch, fake_ollama):
+    server = fake_ollama(chunks=[chat_chunk("Hi"), usage_chunk(5, 1)])
+    use_ollama(monkeypatch, server)
+
+    main(["ask", "--no-search", "--thinking", "none", "Say hello."])
+
+    assert server.requests[0]["reasoning_effort"] == "none"
+
+
+def test_ask_without_no_search_explains_that_search_comes_later(capsys):
+    assert main(["ask", "Say hello."]) == 2
+
+    err = capsys.readouterr().err
+    assert "--no-search" in err
+    assert "steps 3 to 10" in err
+
+
+def test_ask_reports_an_ollama_that_is_not_running(capsys, monkeypatch, free_port):
+    monkeypatch.setenv("KA_OLLAMA__BASE_URL", f"http://127.0.0.1:{free_port}/v1")
+
+    assert main(["ask", "--no-search", "Say hello."]) == 1
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "Ollama" in captured.err
+
+
+def test_ask_still_prints_the_numbers_when_memory_is_not_reported(
+    capsys, monkeypatch, fake_ollama
+):
+    server = fake_ollama(chunks=[chat_chunk("Hi"), usage_chunk(5, 1)], loaded=[])
+    use_ollama(monkeypatch, server)
+
+    assert main(["ask", "--no-search", "Say hello."]) == 0
+
+    assert "memory" in capsys.readouterr().err
 
 
 def test_running_without_a_command_shows_help(capsys):

@@ -9,6 +9,7 @@ from pydantic import BaseModel, ValidationError
 
 from knowledge_assistant.checks import run_checks
 from knowledge_assistant.config import CONFIG_FILE, Settings, load_settings
+from knowledge_assistant.llm import LLMError, format_stats, loaded_model_info, stream_chat
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -26,6 +27,19 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", metavar="command")
     commands.add_parser("config", help="show the settings in effect")
     commands.add_parser("check", help="check that the services are running and ready")
+    ask = commands.add_parser("ask", help="ask the model a question")
+    ask.add_argument("question")
+    ask.add_argument(
+        "--no-search",
+        action="store_true",
+        help="answer from the model alone, without searching the books or Wikipedia",
+    )
+    ask.add_argument(
+        "--thinking",
+        metavar="LEVEL",
+        help="how much the model thinks before it answers: none, low, medium, ... "
+        "(the model's own default if left out)",
+    )
     return parser
 
 
@@ -77,6 +91,45 @@ def check_setup() -> int:
     return EXIT_OK if all(result.ok for result in results) else EXIT_FAILED
 
 
+def ask_model(question: str, no_search: bool, thinking: str | None) -> int:
+    settings = read_settings()
+    if settings is None:
+        return EXIT_USAGE
+    if not no_search:
+        print(
+            "knowledge_assistant: search is built in steps 3 to 10; for now use --no-search",
+            file=sys.stderr,
+        )
+        return EXIT_USAGE
+
+    started_answer = False
+
+    def show(piece: str) -> None:
+        nonlocal started_answer
+        started_answer = True
+        print(piece, end="", flush=True)
+
+    try:
+        generation = stream_chat(
+            settings,
+            [{"role": "user", "content": question}],
+            thinking=thinking,
+            on_text=show,
+        )
+    except LLMError as error:
+        if started_answer:
+            print()
+        print(f"knowledge_assistant: {error}", file=sys.stderr)
+        return EXIT_FAILED
+
+    print()
+    # The answer goes to stdout and the numbers to stderr, so the answer can be piped.
+    print(file=sys.stderr)
+    for line in format_stats(settings.ollama.answer_model, generation, loaded_model_info(settings)):
+        print(line, file=sys.stderr)
+    return EXIT_OK
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -85,6 +138,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return show_config()
     if args.command == "check":
         return check_setup()
+    if args.command == "ask":
+        return ask_model(args.question, args.no_search, args.thinking)
 
     parser.print_help(sys.stderr)
     return EXIT_USAGE

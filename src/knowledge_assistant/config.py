@@ -53,6 +53,9 @@ class ServicesSettings(Section):
 class OllamaSettings(Section):
     base_url: str = "http://localhost:11434/v1"
     answer_model: str = "qwen3.8:27b"
+    # How long to wait for the model without a single byte arriving. Answers are not
+    # limited in length or total time (the brief), so this only catches a hung server.
+    timeout_seconds: float = 600.0
 
 
 class Settings(BaseSettings):
