@@ -52,3 +52,9 @@ max_length = 1024  # tokens; a longer text is cut (bge-m3 allows 8192)
 # The book index in Qdrant (ADR 0004).
 collection = "books"  # the Qdrant collection that holds the passages of the books
 group_size = 64       # passages embedded and stored together; a stop loses at most one group
+
+[search]
+# How a question finds passages (ADR 0004, ADR 0005). Starting values: the search eval tunes them.
+candidates = 30  # passages taken from each of the two searches (meaning, words) before they are fused
+top = 8          # passages that are returned
+rrf_k = 60       # the constant of the rank fusion; a larger one favours the lower ranks more

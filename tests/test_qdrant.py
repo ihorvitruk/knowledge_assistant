@@ -128,3 +128,100 @@ def test_an_error_from_qdrant_is_passed_on_in_its_own_words(fake_qdrant):
 
     with pytest.raises(QdrantError, match="disk full"):
         Qdrant(server.url, "books").ensure_collection(4)
+
+
+# --- search ----------------------------------------------------------------------------------
+
+
+def stored(number: int, dense: list[float], sparse: dict[int, float], **payload) -> Point:
+    return Point(
+        id=f"00000000-0000-0000-0000-{number:012d}",
+        dense=dense,
+        sparse=sparse,
+        payload={"book": "a.txt", "key": "k1", "total": 3, "text": f"passage {number}", **payload},
+    )
+
+
+def search_index(fake_qdrant) -> Qdrant:
+    """Three passages: 1 is near the question by meaning, 2 shares its words, 3 is near in both ways a little."""
+    server = fake_qdrant()
+    qdrant = Qdrant(server.url, "books")
+    qdrant.ensure_collection(2)
+    qdrant.upsert(
+        [
+            stored(1, [1.0, 0.0], {10: 0.1}),
+            stored(2, [0.0, 1.0], {10: 0.9, 11: 0.5}),
+            stored(3, [0.6, 0.8], {11: 0.2}),
+        ]
+    )
+    return qdrant
+
+
+def numbers(hits) -> list[str]:
+    return [hit.payload["text"] for hit in hits]
+
+
+def test_a_dense_search_ranks_by_meaning(fake_qdrant):
+    qdrant = search_index(fake_qdrant)
+
+    hits = qdrant.search([1.0, 0.0], {10: 1.0}, mode="dense", limit=3)
+
+    assert numbers(hits) == ["passage 1", "passage 3"]  # passage 2 points away from the question: no hit
+    assert hits[0].score > hits[1].score
+
+
+def test_a_sparse_search_ranks_by_shared_words(fake_qdrant):
+    qdrant = search_index(fake_qdrant)
+
+    hits = qdrant.search([1.0, 0.0], {10: 1.0}, mode="sparse", limit=3)
+
+    assert numbers(hits) == ["passage 2", "passage 1"]
+
+
+def test_a_hybrid_search_fuses_the_two_lists_by_rank(fake_qdrant):
+    qdrant = search_index(fake_qdrant)
+
+    hits = qdrant.search([1.0, 0.0], {10: 1.0}, mode="hybrid", limit=3, rrf_k=60)
+
+    # dense list: 1, 3; sparse list: 2, 1. Passage 1 is in both lists (ranks 1 and 2), so it comes first.
+    assert numbers(hits) == ["passage 1", "passage 2", "passage 3"]
+    assert hits[0].score == pytest.approx(1 / 60 + 1 / 61)  # Qdrant counts the ranks from 0
+    assert hits[1].score == pytest.approx(1 / 60)  # passage 2: first in the sparse list only
+    assert hits[2].score == pytest.approx(1 / 61)  # passage 3: second in the dense list only
+
+
+def test_the_request_of_a_hybrid_search_has_two_prefetches_and_the_rank_fusion(fake_qdrant):
+    server = fake_qdrant()
+    qdrant = Qdrant(server.url, "books")
+    qdrant.ensure_collection(2)
+
+    qdrant.search([1.0, 0.0], {10: 1.0}, mode="hybrid", limit=5, candidates=30, rrf_k=60)
+
+    method, path, body = server.requests[-1]
+    assert path == "/collections/books/points/query"
+    assert [(p["using"], p["limit"]) for p in body["prefetch"]] == [("dense", 30), ("sparse", 30)]
+    assert body["prefetch"][1]["query"] == {"indices": [10], "values": [1.0]}
+    assert body["query"] == {"rrf": {"k": 60}} and body["limit"] == 5
+
+
+def test_a_hit_carries_the_fields_a_citation_needs_and_not_the_vectors(fake_qdrant):
+    qdrant = search_index(fake_qdrant)
+
+    hit = qdrant.search([1.0, 0.0], {10: 1.0}, mode="dense", limit=1)[0]
+
+    assert hit.payload["text"] == "passage 1" and hit.payload["book"] == "a.txt"
+    assert "vector" not in hit.payload
+
+
+def test_searching_a_collection_that_does_not_exist_says_to_index_first(fake_qdrant):
+    server = fake_qdrant()
+
+    with pytest.raises(QdrantError, match="knowledge_assistant index"):
+        Qdrant(server.url, "books").search([1.0, 0.0], {10: 1.0}, mode="dense", limit=3)
+
+
+def test_a_search_mode_that_does_not_exist_is_refused(fake_qdrant):
+    qdrant = search_index(fake_qdrant)
+
+    with pytest.raises(ValueError, match="mode"):
+        qdrant.search([1.0, 0.0], {10: 1.0}, mode="fuzzy", limit=3)

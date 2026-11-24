@@ -18,19 +18,23 @@ def book_line(root: Path, path: Path, passages: list[Passage]) -> str:
     return f"{'ok':<7}{len(passages):>10,}{sum(p.tokens for p in passages):>12,}  {name}"
 
 
-def citation(passage: Passage) -> str:
-    """How a source line under an answer will name this passage."""
+def citation_text(title: str, author: str | None, kind: str, location: str, file_name: str) -> str:
+    """How a source line under an answer names a passage."""
     where = ""
-    if passage.kind == "page":
-        where = f"p. {passage.location}" if "-" not in passage.location else f"pp. {passage.location}"
-    elif passage.location:
-        where = f"section: {passage.location}"
-    parts = [f'"{passage.title}"']
-    if passage.author:
-        parts.append(passage.author)
+    if kind == "page":
+        where = f"p. {location}" if "-" not in location else f"pp. {location}"
+    elif location:
+        where = f"section: {location}"
+    parts = [f'"{title}"']
+    if author:
+        parts.append(author)
     if where:
         parts.append(where)
-    return f"{', '.join(parts)} (file: {passage.book.name})"
+    return f"{', '.join(parts)} (file: {file_name})"
+
+
+def citation(passage: Passage) -> str:
+    return citation_text(passage.title, passage.author, passage.kind, passage.location, passage.book.name)
 
 
 def sample_lines(position: int, total: int, passage: Passage) -> list[str]:

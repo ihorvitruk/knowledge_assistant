@@ -32,6 +32,9 @@ from knowledge_assistant.index import make_plan
 from knowledge_assistant.index import report as index_report
 from knowledge_assistant.passages import TokenizerMissing, load_token_counter, make_passages, tokenizer_path
 from knowledge_assistant.passages import report as passages_report
+from knowledge_assistant.search import report as search_report
+from knowledge_assistant.search import search_books
+from knowledge_assistant.index.qdrant import MODES
 from knowledge_assistant.llm import LLMError, chat_json, format_stats, loaded_model_info, stream_chat
 
 if TYPE_CHECKING:  # the model code imports PyTorch, which is slow; commands that need it import it themselves
@@ -89,6 +92,20 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="N",
         help="instead, embed N passages from the library and report speed and memory",
     )
+    search = commands.add_parser("search", help="find the passages that answer a question")
+    sources = search.add_subparsers(dest="source", metavar="source", required=True)
+    search_books_parser = sources.add_parser("books", help="search the books in the index")
+    search_books_parser.add_argument("question", help="the question, in any language")
+    search_books_parser.add_argument(
+        "--top", type=int, metavar="N", help="how many passages to return (the setting [search] top if left out)"
+    )
+    search_books_parser.add_argument(
+        "--mode",
+        choices=MODES,
+        default="hybrid",
+        help="hybrid fuses the search by meaning and the search by words; or use one of them alone",
+    )
+    search_books_parser.add_argument("--full", action="store_true", help="print the whole passage, not the start")
     ask = commands.add_parser("ask", help="ask the model a question")
     ask.add_argument("question")
     ask.add_argument(
@@ -444,6 +461,70 @@ def index_books() -> int:
     return EXIT_OK
 
 
+def find_in_books(question: str, mode: str, top: int | None, full: bool) -> int:
+    settings = read_settings()
+    if settings is None:
+        return EXIT_USAGE
+    if not question.strip():
+        print("knowledge_assistant: the question is empty", file=sys.stderr)
+        return EXIT_USAGE
+
+    from knowledge_assistant.embeddings import Embedder, EmbedderMissing
+
+    models = settings.models
+    loading = time.perf_counter()
+    try:
+        embedder = Embedder.load(
+            models.dir / models.embedding,
+            device=models.device,
+            batch_size=models.batch_size,
+            max_length=models.max_length,
+        )
+    except EmbedderMissing as error:
+        print(f"knowledge_assistant: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    model_seconds = time.perf_counter() - loading
+
+    config = settings.search
+    top = top or config.top
+    if top < 1:
+        print("knowledge_assistant: --top must be at least 1", file=sys.stderr)
+        return EXIT_USAGE
+    qdrant = Qdrant(settings.services.qdrant_url, settings.index.collection)
+
+    embedding_time = 0.0
+
+    def timed_embed(texts: list[str]):
+        nonlocal embedding_time
+        started = time.perf_counter()
+        try:
+            return embedder.embed(texts)
+        finally:
+            embedding_time += time.perf_counter() - started
+
+    started = time.perf_counter()
+    try:
+        results = search_books(
+            qdrant, timed_embed, question, mode=mode, top=top, candidates=config.candidates, rrf_k=config.rrf_k
+        )
+        in_index = qdrant.count()
+    except QdrantError as error:
+        print(f"knowledge_assistant: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    searching = time.perf_counter() - started - embedding_time
+
+    for line in search_report.header(question.strip(), mode, top, config.candidates, config.rrf_k):
+        print(line)
+    if not results:
+        print("\nnothing found: no passage shares anything with the question")
+    for number, result in enumerate(results, start=1):
+        for line in search_report.result_lines(number, result, mode, full):
+            print(line)
+    for line in search_report.timing_lines(model_seconds, embedding_time, searching, in_index):
+        print(line)
+    return EXIT_OK
+
+
 def embed_texts(texts: list[str], bench: int | None) -> int:
     settings = read_settings()
     if settings is None:
@@ -580,6 +661,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return check_setup()
     if args.command == "catalog":
         return show_catalog(args.fill)
+    if args.command == "search":
+        return find_in_books(args.question, args.mode, args.top, args.full)
     if args.command == "index":
         return index_books()
     if args.command == "books":

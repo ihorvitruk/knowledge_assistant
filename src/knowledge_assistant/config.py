@@ -67,6 +67,20 @@ class IndexSettings(Section):
     group_size: int = Field(64, gt=0)  # passages embedded and stored together; a stop loses at most one group
 
 
+class SearchSettings(Section):
+    """How a question finds passages (ADR 0004, ADR 0005). Starting values: the search eval tunes them."""
+
+    candidates: int = Field(30, gt=0)  # passages taken from each of the two searches, before they are fused
+    top: int = Field(8, gt=0)  # passages that are returned
+    rrf_k: int = Field(60, gt=0)  # the constant of the rank fusion: a larger one favours lower ranks more
+
+    @model_validator(mode="after")
+    def the_top_fits_in_the_candidates(self) -> "SearchSettings":
+        if self.top > 2 * self.candidates:
+            raise ValueError("top cannot be more than twice the candidates: the fusion has no more passages")
+        return self
+
+
 class ServicesSettings(Section):
     """Where the services from docker-compose.yml listen.
 
@@ -105,6 +119,7 @@ class Settings(BaseSettings):
     passages: PassageSettings = Field(default_factory=PassageSettings)
     models: ModelsSettings = Field(default_factory=ModelsSettings)
     index: IndexSettings = Field(default_factory=IndexSettings)
+    search: SearchSettings = Field(default_factory=SearchSettings)
     services: ServicesSettings = Field(default_factory=ServicesSettings)
 
     @classmethod

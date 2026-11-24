@@ -25,6 +25,17 @@ class Point:
     payload: dict = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class Hit:
+    id: str
+    score: float  # on the scale of the search that made it: cosine, word weights, or the rank fusion
+    payload: dict  # the passage: text, title, author, kind, location, book, ...
+
+
+MODES = ("hybrid", "dense", "sparse")
+HIT_FIELDS = ["book", "index", "title", "author", "kind", "location", "text", "tokens"]
+
+
 def _condition(key: str, value: str) -> dict:
     return {"key": key, "match": {"value": value}}
 
@@ -144,3 +155,43 @@ class Qdrant:
     def count(self) -> int:
         answer = self._call("POST", self._path("points", "count"), {"exact": True}, missing_ok=True)
         return 0 if answer is None else answer["result"]["count"]
+
+    # --- searching -------------------------------------------------------------------------------
+
+    def search(
+        self,
+        dense: list[float],
+        sparse: dict[int, float],
+        *,
+        mode: str = "hybrid",
+        limit: int = 8,
+        candidates: int = 30,
+        rrf_k: int = 60,
+    ) -> list[Hit]:
+        """The passages nearest to the question's vectors, best first.
+
+        `dense` finds by meaning, `sparse` by words, and `hybrid` runs both searches (`candidates`
+        passages from each) and fuses the two lists by rank, all in one query.
+        """
+        if mode not in MODES:
+            raise ValueError(f"mode must be one of {', '.join(MODES)}, not '{mode}'")
+        words = {"indices": sorted(sparse), "values": [sparse[token] for token in sorted(sparse)]}
+        if mode == "hybrid":
+            body: dict = {
+                "prefetch": [
+                    {"query": dense, "using": "dense", "limit": candidates},
+                    {"query": words, "using": "sparse", "limit": candidates},
+                ],
+                "query": {"rrf": {"k": rrf_k}},
+                "limit": limit,
+            }
+        else:
+            body = {"query": dense if mode == "dense" else words, "using": mode, "limit": limit}
+        body["with_payload"] = HIT_FIELDS
+        answer = self._call("POST", self._path("points", "query"), body, missing_ok=True)
+        if answer is None:
+            raise QdrantError(
+                f"the collection '{self.collection}' does not exist yet: index the books first with: "
+                "knowledge_assistant index"
+            )
+        return [Hit(point["id"], point["score"], point["payload"]) for point in answer["result"]["points"]]

@@ -799,3 +799,122 @@ def test_index_in_a_missing_folder_fails_with_the_folder_name(capsys):
     assert main(["index"]) == 1
 
     assert "library/books" in capsys.readouterr().err
+
+
+# --- search books ---------------------------------------------------------------------------------
+
+
+def make_indexed_library(monkeypatch, fake_ollama, fake_qdrant):
+    """Two books written with the words that the tiny model knows, indexed into a fake Qdrant."""
+    books = Path("library/books")
+    books.mkdir(parents=True)
+    water = " ".join(["Boil the water in the river and let it cool."] * 30)
+    fire = " ".join(["Build the fire near the shelter and the stone."] * 30)
+    (books / "water.txt").write_text(f"Water Handbook\nby Jane Author\n\n{water}")
+    (books / "fire.txt").write_text(f"Fire Handbook\nby Jane Author\n\n{fire}")
+    monkeypatch.setenv("KA_PASSAGES__TARGET_TOKENS", "100")
+    monkeypatch.setenv("KA_PASSAGES__OVERLAP_TOKENS", "10")
+    monkeypatch.setenv("KA_PASSAGES__MIN_TOKENS", "10")
+    use_tiny_model(monkeypatch)
+    ollama, qdrant = fake_ollama(replies=TITLES), fake_qdrant()
+    use_ollama(monkeypatch, ollama)
+    use_qdrant(monkeypatch, qdrant)
+    assert main(["index"]) == 0
+    return qdrant
+
+
+def test_search_books_prints_the_passages_with_their_citations(capsys, monkeypatch, fake_ollama, fake_qdrant):
+    make_indexed_library(monkeypatch, fake_ollama, fake_qdrant)
+    capsys.readouterr()
+
+    assert main(["search", "books", "How do I boil water?"]) == 0
+
+    out = capsys.readouterr().out
+    assert 'question: "How do I boil water?"' in out
+    assert "1. score " in out and "cite as:" not in out
+    assert '"Fire Handbook"' in out or '"Water Handbook"' in out
+    assert "Jane Author" in out and "(file: " in out
+    assert "meaning #" in out and "words #" in out
+
+
+def test_search_books_returns_at_most_top_results(capsys, monkeypatch, fake_ollama, fake_qdrant):
+    make_indexed_library(monkeypatch, fake_ollama, fake_qdrant)
+    capsys.readouterr()
+
+    assert main(["search", "books", "Boil the water", "--top", "3"]) == 0
+
+    out = capsys.readouterr().out
+    assert "3. score " in out and "4. score " not in out
+
+
+def test_search_books_by_meaning_only_shows_only_the_meaning_rank(capsys, monkeypatch, fake_ollama, fake_qdrant):
+    make_indexed_library(monkeypatch, fake_ollama, fake_qdrant)
+    capsys.readouterr()
+
+    assert main(["search", "books", "Boil the water", "--mode", "dense"]) == 0
+
+    out = capsys.readouterr().out
+    assert "meaning #1" in out and "words #" not in out
+
+
+def test_search_books_full_prints_the_whole_passage(capsys, monkeypatch, fake_ollama, fake_qdrant):
+    make_indexed_library(monkeypatch, fake_ollama, fake_qdrant)
+    capsys.readouterr()
+    main(["search", "books", "Boil the water", "--top", "1"])
+    short = capsys.readouterr().out
+
+    assert main(["search", "books", "Boil the water", "--top", "1", "--full"]) == 0
+
+    assert len(capsys.readouterr().out) > len(short)
+
+
+def test_search_books_reports_how_long_it_took(capsys, monkeypatch, fake_ollama, fake_qdrant):
+    make_indexed_library(monkeypatch, fake_ollama, fake_qdrant)
+    capsys.readouterr()
+
+    main(["search", "books", "Boil the water"])
+
+    out = capsys.readouterr().out
+    assert "embedding the question" in out and "searching" in out
+
+
+def test_search_books_before_indexing_says_to_index_first(capsys, monkeypatch, fake_qdrant):
+    use_tiny_model(monkeypatch)
+    use_qdrant(monkeypatch, fake_qdrant())
+
+    assert main(["search", "books", "Boil the water"]) == 1
+
+    assert "knowledge_assistant index" in capsys.readouterr().err
+
+
+def test_search_books_without_qdrant_says_how_to_start_it(capsys, monkeypatch, free_port):
+    use_tiny_model(monkeypatch)
+    monkeypatch.setenv("KA_SERVICES__QDRANT_URL", f"http://127.0.0.1:{free_port}")
+
+    assert main(["search", "books", "Boil the water"]) == 1
+
+    assert "docker compose up -d" in capsys.readouterr().err
+
+
+def test_search_books_without_the_model_says_how_to_get_it(capsys, monkeypatch, fake_qdrant):
+    use_qdrant(monkeypatch, fake_qdrant())
+
+    assert main(["search", "books", "Boil the water"]) == 1
+
+    assert "model files" in capsys.readouterr().err
+
+
+def test_search_books_with_an_empty_question_explains(capsys, monkeypatch, fake_qdrant):
+    use_tiny_model(monkeypatch)
+    use_qdrant(monkeypatch, fake_qdrant())
+
+    assert main(["search", "books", "  "]) == 2
+
+    assert "question" in capsys.readouterr().err
+
+
+def test_search_without_a_source_explains(capsys):
+    with pytest.raises(SystemExit) as stop:
+        main(["search"])
+
+    assert stop.value.code == 2

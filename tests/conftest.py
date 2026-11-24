@@ -219,6 +219,43 @@ def _passes(point: dict, filter_: dict | None) -> bool:
     )
 
 
+def _dot_dense(point: dict, query: list[float]) -> float:
+    return sum(x * y for x, y in zip(point["vector"]["dense"], query))
+
+
+def _dot_sparse(point: dict, query: dict) -> float:
+    weights = dict(zip(point["vector"]["sparse"]["indices"], point["vector"]["sparse"]["values"]))
+    return sum(value * weights.get(index, 0.0) for index, value in zip(query["indices"], query["values"]))
+
+
+def _ranked(points: dict, query, using: str, limit: int) -> list[tuple[str, float]]:
+    score = _dot_dense if using == "dense" else _dot_sparse
+    scored = [(key, score(point, query)) for key, point in points.items()]
+    scored = [item for item in scored if item[1] > 0]  # a point that shares nothing is not a hit
+    return sorted(scored, key=lambda item: -item[1])[:limit]
+
+
+def _query(points: dict, body: dict) -> list[dict]:
+    """Qdrant's query API in miniature: one vector, or a fusion of lists that were fetched first."""
+    if "prefetch" in body:
+        k = body["query"]["rrf"]["k"] if "rrf" in body["query"] else 2  # {"fusion": "rrf"} uses Qdrant's own k
+        fused: dict[str, float] = {}
+        for part in body["prefetch"]:
+            for rank, (key, _) in enumerate(_ranked(points, part["query"], part["using"], part["limit"])):
+                fused[key] = fused.get(key, 0.0) + 1.0 / (k + rank)  # Qdrant counts the ranks from 0
+        ranking = sorted(fused.items(), key=lambda item: -item[1])[: body["limit"]]
+    else:
+        ranking = _ranked(points, body["query"], body["using"], body["limit"])
+    wanted = body.get("with_payload")
+    found = []
+    for key, score in ranking:
+        payload = points[key]["payload"]
+        if isinstance(wanted, list):
+            payload = {k: v for k, v in payload.items() if k in wanted}
+        found.append({"id": key, "score": score, "payload": payload})
+    return found
+
+
 @pytest.fixture
 def fake_qdrant():
     """Start a fake Qdrant: `server = fake_qdrant()`, then `server.url`, `server.points()`, `server.requests`."""
@@ -273,6 +310,8 @@ def fake_qdrant():
                 elif rest == ["points", "count"]:
                     count = sum(_passes(p, body.get("filter")) for p in collection["points"].values())
                     self._send(200, {"result": {"count": count}})
+                elif rest == ["points", "query"]:
+                    self._send(200, {"result": {"points": _query(collection["points"], body)}})
                 elif rest == ["points", "scroll"]:
                     ids = sorted(collection["points"])
                     start = ids.index(body["offset"]) if body.get("offset") else 0
