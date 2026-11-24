@@ -19,6 +19,9 @@ def test_defaults_work_without_a_config_file():
     assert settings.passages.min_tokens == 100
     assert settings.models.dir == Path("models")
     assert settings.models.embedding == "bge-m3"
+    assert settings.models.device == "auto"
+    assert settings.models.batch_size == 16
+    assert settings.models.max_length == 1024
     assert settings.services.qdrant_url == "http://localhost:6333"
     assert settings.services.kiwix_url == "http://localhost:8080"
     assert settings.services.postgres_host == "localhost"

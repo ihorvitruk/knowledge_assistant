@@ -12,6 +12,8 @@ from pydantic import BaseModel, ValidationError
 from knowledge_assistant.books import Book, BookSkipped, LibraryError, SkippedFile, read_book, read_library
 from knowledge_assistant.books import report as books_report
 from knowledge_assistant.checks import run_checks
+from knowledge_assistant.embeddings import Embedder, EmbedderMissing
+from knowledge_assistant.embeddings import report as embeddings_report
 from knowledge_assistant.config import CONFIG_FILE, Settings, load_settings
 from knowledge_assistant.passages import TokenizerMissing, load_token_counter, make_passages, tokenizer_path
 from knowledge_assistant.passages import report as passages_report
@@ -48,6 +50,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     passages.add_argument(
         "--show", type=int, default=0, metavar="N", help="also print N sample passages"
+    )
+    embed = commands.add_parser("embed", help="turn texts into vectors and compare them")
+    embed.add_argument("texts", nargs="*", help="the texts to embed and compare")
+    embed.add_argument(
+        "--bench",
+        type=int,
+        metavar="N",
+        help="instead, embed N passages from the library and report speed and memory",
     )
     ask = commands.add_parser("ask", help="ask the model a question")
     ask.add_argument("question")
@@ -208,6 +218,88 @@ def cut_passages(path: Path | None, show: int) -> int:
     return EXIT_OK
 
 
+def embed_texts(texts: list[str], bench: int | None) -> int:
+    settings = read_settings()
+    if settings is None:
+        return EXIT_USAGE
+    if not texts and not bench:
+        print(
+            "knowledge_assistant: give some texts to embed, or --bench N to measure the speed",
+            file=sys.stderr,
+        )
+        return EXIT_USAGE
+
+    models = settings.models
+    folder = models.dir / models.embedding
+    started = time.perf_counter()
+    try:
+        embedder = Embedder.load(
+            folder, device=models.device, batch_size=models.batch_size, max_length=models.max_length
+        )
+    except EmbedderMissing as error:
+        print(f"knowledge_assistant: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    print(
+        f"model: {folder} on {embedder.device} ({str(embedder.dtype).removeprefix('torch.')}), "
+        f"loaded in {time.perf_counter() - started:.1f} s"
+    )
+
+    if bench:
+        return _benchmark(settings, embedder, bench)
+
+    embeddings = embedder.embed(texts)
+    tokens = embedder.count_tokens(texts)
+    for number, (text, count, embedding) in enumerate(zip(texts, tokens, embeddings, strict=True), 1):
+        print()
+        for line in embeddings_report.describe(embedder, number, text, count, embedding):
+            print(line)
+    if len(texts) > 1:
+        for line in embeddings_report.comparison(embeddings):
+            print(line)
+    return EXIT_OK
+
+
+def _benchmark(settings: Settings, embedder: Embedder, count: int) -> int:
+    try:
+        count_tokens = load_token_counter(
+            tokenizer_path(settings.models.dir, settings.models.embedding)
+        )
+        passages = [
+            passage
+            for item in read_library(settings.library.books_dir)
+            if isinstance(item, Book)
+            for passage in make_passages(item, count_tokens, settings.passages)
+        ]
+    except LibraryError as error:
+        print(f"knowledge_assistant: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    if not passages:
+        print(f"knowledge_assistant: no passages to embed in {settings.library.books_dir}", file=sys.stderr)
+        return EXIT_FAILED
+
+    count = min(count, len(passages))
+    sample = [passages[number * len(passages) // count] for number in range(count)]
+    embedder.embed([passage.text for passage in sample[:4]])  # warm-up: the GPU compiles its programs
+
+    started = time.perf_counter()
+    embedder.embed([passage.text for passage in sample])
+    seconds = time.perf_counter() - started
+
+    result = embeddings_report.Benchmark(
+        passages=len(sample),
+        tokens=sum(passage.tokens for passage in sample),
+        seconds=seconds,
+        batch_size=embedder.batch_size,
+        library_passages=len(passages),
+        library_tokens=sum(passage.tokens for passage in passages),
+        memory=embedder.memory(),
+    )
+    print()
+    for line in embeddings_report.benchmark_lines(result):
+        print(line)
+    return EXIT_OK
+
+
 def ask_model(question: str, no_search: bool, thinking: str | None) -> int:
     settings = read_settings()
     if settings is None:
@@ -259,6 +351,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return list_books(args.dry_run)
     if args.command == "passages":
         return cut_passages(args.path, args.show)
+    if args.command == "embed":
+        return embed_texts(args.texts, args.bench)
     if args.command == "ask":
         return ask_model(args.question, args.no_search, args.thinking)
 

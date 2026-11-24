@@ -30,7 +30,7 @@ is measured first. Only one answer model is loaded at a time.
 | macOS and open apps | — | 8–10 GB | estimate |
 | Answer model weights, `qwen3.8:27b` | Ollama, GPU | 18 GB | size on disk |
 | Answer model context cache, about 16K tokens | Ollama, GPU | 2–4 GB | estimate; measured in the first answer step |
-| bge-m3 and the reranker, half precision, with PyTorch | our code, GPU | 3–4 GB | estimate; measured in the first search step |
+| bge-m3 and the reranker, half precision, with PyTorch | our code, GPU | 3–4 GB | bge-m3 measured in step 5: 1.14 GB of weights, 2.26 GB held by the GPU driver at batch size 16; the reranker is measured in step 10 |
 | Qdrant with the book index | Docker | under 1 GB | the books hold about 15.6 million characters, about 10,000 passages |
 | kiwix-serve with 13 ZIM files | Docker | under 1 GB | estimate; it reads the files from disk |
 | Postgres | Docker | under 0.5 GB | estimate |

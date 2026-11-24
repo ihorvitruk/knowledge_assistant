@@ -9,8 +9,10 @@ import io
 import zipfile
 from pathlib import Path
 
+import torch
 from pypdf import PdfReader, PdfWriter
-from tokenizers import Tokenizer, models, pre_tokenizers
+from tokenizers import Tokenizer, models, pre_tokenizers, processors
+from transformers import XLMRobertaConfig, XLMRobertaModel
 
 # --- PDF ---------------------------------------------------------------------
 
@@ -193,3 +195,50 @@ def make_tokenizer(path: Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     tokenizer.save(str(path))
     return path
+
+
+# --- a tiny embedding model --------------------------------------------------
+
+TINY_HIDDEN = 16
+TINY_WORDS = (
+    "water boil river fire shelter knot rope signal food cold warm tree stone wind snow "
+    "bandage wound pressure bleeding tourniquet the a is to for and of in on it you can"
+).split()
+
+
+def make_tiny_embedding_model(folder: Path) -> Path:
+    """A random bge-m3 in miniature: the same files and architecture, 2 small layers.
+
+    It has a tokenizer that adds <s> and </s> like XLM-RoBERTa's, a random body, and
+    a sparse head whose output stays positive, so that every word gets a weight.
+    """
+    folder.mkdir(parents=True, exist_ok=True)
+
+    vocab = {"<s>": 0, "<pad>": 1, "</s>": 2, "<unk>": 3}
+    vocab.update({word: 4 + number for number, word in enumerate(TINY_WORDS)})
+    tokenizer = Tokenizer(models.WordLevel(vocab, unk_token="<unk>"))
+    tokenizer.pre_tokenizer = pre_tokenizers.Whitespace()
+    tokenizer.post_processor = processors.TemplateProcessing(
+        single="<s> $A </s>", special_tokens=[("<s>", 0), ("</s>", 2)]
+    )
+    tokenizer.save(str(folder / "tokenizer.json"))
+
+    torch.manual_seed(0)
+    config = XLMRobertaConfig(
+        vocab_size=len(vocab),
+        hidden_size=TINY_HIDDEN,
+        num_hidden_layers=2,
+        num_attention_heads=2,
+        intermediate_size=32,
+        max_position_embeddings=128,
+        pad_token_id=1,
+        bos_token_id=0,
+        eos_token_id=2,
+    )
+    XLMRobertaModel(config, add_pooling_layer=False).save_pretrained(folder)
+
+    head = torch.nn.Linear(TINY_HIDDEN, 1)
+    head.weight.data = 0.5 * torch.randn(1, TINY_HIDDEN)  # different weights for different words
+    head.bias.data.fill_(8.0)  # large enough that relu(...) stays positive
+    torch.save(head.state_dict(), folder / "sparse_linear.pt")
+    return folder

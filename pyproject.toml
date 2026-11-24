@@ -10,6 +10,8 @@ dependencies = [
     "pydantic-settings>=2.5",
     "pypdfium2>=5.15.2",
     "tokenizers>=0.23.3",
+    "torch>=2.15.0",
+    "transformers>=5.24.0",
 ]
 
 [project.scripts]

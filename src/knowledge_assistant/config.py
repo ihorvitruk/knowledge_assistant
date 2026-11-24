@@ -10,6 +10,7 @@ A wrong type or an unknown key is an error at start, never silently ignored.
 """
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 from pydantic_settings import (
@@ -52,6 +53,9 @@ class ModelsSettings(Section):
 
     dir: Path = Path("models")
     embedding: str = "bge-m3"
+    device: Literal["auto", "mps", "cpu"] = "auto"  # auto uses the Apple GPU when there is one
+    batch_size: int = Field(16, gt=0)  # texts embedded together
+    max_length: int = Field(1024, gt=0)  # tokens; a longer text is cut (bge-m3 allows 8192)
 
 
 class ServicesSettings(Section):

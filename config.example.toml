@@ -39,3 +39,6 @@ min_tokens = 100     # a shorter tail is joined to the passage before it
 # Model files for our own code (not Ollama). Large, so not in Git.
 dir = "models"
 embedding = "bge-m3"
+device = "auto"   # "auto" uses the Apple GPU when there is one; "cpu" forces the processor
+batch_size = 16    # texts embedded together
+max_length = 1024  # tokens; a longer text is cut (bge-m3 allows 8192)

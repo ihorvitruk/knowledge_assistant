@@ -3,7 +3,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 import pytest
-from builders import make_tokenizer
+from builders import make_tiny_embedding_model, make_tokenizer
 from conftest import chat_chunk, usage_chunk
 
 from knowledge_assistant.cli import main
@@ -349,6 +349,93 @@ def test_passages_stops_on_settings_that_do_not_fit_together(capsys, monkeypatch
     assert main(["passages"]) == 2
 
     assert "overlap" in capsys.readouterr().err
+
+
+# --- embed -------------------------------------------------------------------
+
+
+def use_tiny_model(monkeypatch) -> None:
+    """A random model of the same shape as bge-m3 in models/bge-m3, run on the processor."""
+    make_tiny_embedding_model(Path("models/bge-m3"))
+    monkeypatch.setenv("KA_MODELS__DEVICE", "cpu")
+
+
+def test_embed_describes_each_text_and_compares_them(capsys, monkeypatch):
+    use_tiny_model(monkeypatch)
+
+    assert main(["embed", "boil water", "fire and snow"]) == 0
+
+    out = capsys.readouterr().out
+    assert 'model: models/bge-m3 on cpu' in out
+    assert '[1] "boil water"  (4 tokens)' in out  # two words and the start and end tokens
+    assert "dense:  16 numbers, length 1.000" in out
+    assert "dense similarity" in out and "exact-word score" in out
+    first_row = next(line for line in out.splitlines() if line.startswith("[1]") and "1.000" in line)
+    assert first_row.split()[1] == "1.000"  # a text is the same as itself
+
+
+def test_embed_names_the_heaviest_words_of_the_sparse_vector(capsys, monkeypatch):
+    use_tiny_model(monkeypatch)
+
+    main(["embed", "boil water river"])
+
+    out = capsys.readouterr().out
+    assert "3 words have a weight" in out
+    assert "boil" in out and "water" in out and "river" in out
+
+
+def test_embed_of_one_text_has_nothing_to_compare(capsys, monkeypatch):
+    use_tiny_model(monkeypatch)
+
+    assert main(["embed", "boil water"]) == 0
+
+    assert "dense similarity" not in capsys.readouterr().out
+
+
+def test_embed_without_the_model_says_how_to_get_it(capsys):
+    assert main(["embed", "boil water"]) == 1
+
+    err = capsys.readouterr().err
+    assert "models/bge-m3" in err and "curl" in err
+
+
+def test_embed_without_anything_to_embed_explains(capsys, monkeypatch):
+    use_tiny_model(monkeypatch)
+
+    assert main(["embed"]) == 2
+
+    assert "--bench" in capsys.readouterr().err
+
+
+def test_embed_refuses_an_unknown_device(capsys, monkeypatch):
+    monkeypatch.setenv("KA_MODELS__DEVICE", "quantum")
+
+    assert main(["embed", "boil water"]) == 2
+
+    assert "device" in capsys.readouterr().err
+
+
+def test_embed_bench_reports_the_speed_and_estimates_the_library(capsys, monkeypatch):
+    use_tiny_model(monkeypatch)
+    Path("library/books").mkdir(parents=True)
+    Path("library/books/notes.txt").write_text(sentences(30))
+    monkeypatch.setenv("KA_PASSAGES__TARGET_TOKENS", "60")
+    monkeypatch.setenv("KA_PASSAGES__OVERLAP_TOKENS", "10")
+
+    assert main(["embed", "--bench", "3"]) == 0
+
+    out = capsys.readouterr().out
+    assert "embedded 3 passages" in out
+    assert "passages/s" in out and "tokens/s" in out
+    assert "the whole library has" in out and "at this speed" in out
+
+
+def test_embed_bench_without_a_library_fails_with_the_folder_name(capsys, monkeypatch):
+    use_tiny_model(monkeypatch)
+
+    assert main(["embed", "--bench", "3"]) == 1
+
+    assert "does not exist" in capsys.readouterr().err
 
 
 def test_running_without_a_command_shows_help(capsys):
