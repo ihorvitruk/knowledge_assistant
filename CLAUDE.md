@@ -10,8 +10,11 @@ A learning project: every part is built from scratch and explained.
 - Architecture: https://claude.ai/artifact/8KDKAnRZXnBhovEtTH9NgP
 - Implementation plan: https://claude.ai/artifact/DxTkzY2uvtZfKagb9d2xE6
 
-Current phase: implementation. Start from the plan: the first step whose status is not done.
-The same plan is kept in `docs/plan/README.md`; mark each step done in both when Ihor confirms its check.
+Current phase: implementation. **Read `docs/handoff.md` first**: it says where the project stands (steps 0 to 9 are done;
+the next is step 10), how Ihor and Claude work together, how to set up a machine, and what earlier steps found.
+Then start from the plan: the first step whose status is not done.
+The same plan is kept in `docs/plan/README.md`; mark each step done in both when Ihor confirms its check,
+and update `docs/handoff.md` in the same commit.
 
 Each document has a "For a new session: start here" section. Start from the latest phase's document.
 
