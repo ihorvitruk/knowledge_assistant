@@ -9,7 +9,37 @@ reason. Nothing is indexed yet: this step only turns files into clean text with 
 
 All numbers were measured on this laptop on 2026-11-24 with the 21 PDF books in the library.
 
-## Theory
+## Theory in short
+
+What is done here and what for. The details follow in the next part.
+
+**The problem.** Every later step wants plain text and, for each piece, where it came from. Books arrive as four kinds of
+file made for different purposes. If the text that comes out is wrong (glued words, headers on every page, missing pages),
+search finds the wrong passages and the answer model quotes them, and nothing later can repair it. So reading is a step of its
+own, and the way to trust it is to look at what it produced (`books --dry-run`).
+
+**What is inside each format.** **TXT**: bytes plus an encoding (UTF-8, then Windows-1252). **PDF**: a page description,
+not a document; there are only pages, and a *scan* has no text layer at all (skipped; OCR is not in V1). **EPUB**: a zip of
+XHTML; read the *spine* (reading order), not the manifest (every file). **DOCX**: a zip of XML; one paragraph per `<w:p>`,
+headings by style.
+
+**Units.** The reader returns not one string per book but **units** with an address: a page (PDF), a section under a heading
+(EPUB, DOCX), the whole file (TXT). This is kept now because it is cheap here and impossible to recover once the book is one
+string. Citations need it (story 1.3).
+
+**Skip with a reason, never stop.** Each file gives a `Book` or a `SkippedFile` with a plain reason (a scan, a protected or
+broken file, DRM, an unsupported format). One catch-all sits at the loop over the folder; everywhere else errors are specific.
+
+**Choices.** `pypdfium2` for PDF (ten times faster than `pypdf` with the same text, and a licence that allows selling; PyMuPDF
+is AGPL). The standard library is enough for EPUB and DOCX. Tests combine small built files for the odd cases with real files
+made by pandoc.
+
+**Measured:** 21 books, 6,396 pages, 15.4 million characters, 8.5 s, about 9,650 passages of 400 tokens.
+
+**Mistakes to avoid:** joining the text before keeping the addresses; reading the EPUB manifest; hiding a bad file or failing
+the whole run for it; choosing a library without checking its licence; trusting the text without looking at it.
+
+## Theory in detail
 
 ### Why reading is a step of its own
 
@@ -159,7 +189,7 @@ produce, which a hand-built file can get wrong. Neither needs pandoc to run the 
   XHTML into blocks.
 - `books/__init__.py`: `read_book` for one file, `read_library` for a folder.
 - `books/report.py` and the `books` command in `cli.py`: the printed report. Without `--dry-run` the
-  command says that indexing comes in step 6.
+  command asks for it and points to `knowledge_assistant index` (step 6).
 - 60 new tests.
 
 ## Measured on this laptop

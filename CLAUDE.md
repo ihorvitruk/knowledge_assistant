@@ -47,8 +47,13 @@ warn Ihor and ask whether to switch models before going on.
   say "any language", never name one.
   One exception: eval questions and their expected answers may be in other languages,
   because the evals must test questions asked in any language.
+  Another exception: every lesson also has a Ukrainian version next to it, `docs/lessons/NN-<name>.uk.md`,
+  a full translation of the English one (the English file stays the source; code, commands and file names
+  are not translated). Write both in the same step and keep them in step.
 - One question at a time; small steps; explain before building.
-- Every implementation step is a lesson: theory, then code, then a check.
+- Every implementation step is a lesson: theory, then code, then a check. The theory has two parts in one file:
+  first a short theory (what is done here and what for: the concepts, the main points, the essence), then the
+  theory in detail. The lesson ends with the interview questions and answers.
 - Evals run after every implementation step once the assistant returns answers.
 - Never invent facts about Ihor's setup: ask.
 

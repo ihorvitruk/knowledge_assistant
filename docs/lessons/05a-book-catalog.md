@@ -10,7 +10,41 @@ title and author and where it came from; `catalog --fill` runs the model. This w
 
 All numbers were measured on this laptop on 2026-11-24 with the 21 PDF books in the library.
 
-## Theory
+## Theory in short
+
+What is done here and what for. The details follow in the next part.
+
+**The problem.** A citation names the book. A wrong title is wrong in every passage of that book, fixing it later means
+rebuilding the index, and a wrong title looks like a fact. The real library gave `Chapter 1` for the ATP manual, a whole file name
+for the SAS handbook and `mcga-shs_capt_guide_chap7` for a chapter. So the title and the author must be settled before step 6.
+
+**Where a title can come from**, from the most to the least trusted: a catalog a person writes; the file's own metadata (when
+usable); a local model that reads the first pages, checked by code; the file name. It is a **fallback chain**, and each book
+records *where its title came from*, so the weak ones can be counted and found.
+
+**Automatic, without trusting the model.** A cheap rule finds books that need help (a file-name or weak title, no author). The
+local model is given the first pages, the folder and the file name and told to *copy, not remember*, and to say `null` when
+nothing is printed. **Code then checks every claim:** it is kept only if it really appears in the text the model was given.
+Anything made up is refused and reported. Answers are cached in `library/catalog.auto.json` with the file's size and
+modification time, so an unchanged book is never asked twice. A title you write in `library/catalog.toml` always wins; writing
+it is optional, for corrections.
+
+**The catalog file.** TOML: an entry per book path (patterns allowed), with `title` and `author`; later entries override earlier
+ones field by field. It is checked strictly when read (a typo like `titel` stops the program), while an entry that matches no
+file is only reported. It is ignored by Git (personal data); `catalog.example.toml` is committed.
+
+**Measured:** 21 books, model alone: 16 titles found, 4 from the files, 1 still a file name; about 4.5 minutes. Not one made-up
+answer got through. Limits: the check proves a title is *printed*, not that it is right or free of OCR mistakes; chapter files have
+no title page.
+
+**Also learned:** a chapter file's page numbers restart, so the chapter goes in the title; a citation's page is the PDF page, not
+the printed one; Ollama's MLX engine has no structured output, so we ask for JSON in the prompt and parse it; heavy imports
+(PyTorch) must be lazy, which took `--version` from 6.5 s to 0.47 s.
+
+**Mistakes to avoid:** trusting a model's answer without checking it against the source; recording a value without its source;
+silently ignoring a typo in a file a person edits; a heavy import at the top of a module every command loads.
+
+## Theory in detail
 
 ### Why this cannot wait
 
@@ -118,7 +152,7 @@ person is the slowest part. The goal is that adding a book to the folder is all 
 5. **A title you write always wins.** Writing it is now optional: it is for correcting the model, or for what the book
    does not print.
 
-When it runs: now, on demand, with `catalog --fill`. In step 6 the `index` command will run the same code for every new or
+When it runs: now, on demand, with `catalog --fill`. The `index` command (step 6) runs the same code for every new or
 changed book, so that "put a book in the folder and index" is the whole process.
 
 #### What was measured

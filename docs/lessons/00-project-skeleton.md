@@ -5,7 +5,35 @@ Plan step 0. Stories: 8.2. ADR: 0012.
 By the end of this lesson `uv run knowledge_assistant --version` prints a version and the settings load from a
 `config.toml` file, or from defaults when there is none.
 
-## Theory
+## Theory in short
+
+What is done here and what for. The details follow in the next part.
+
+**The problem.** A project that runs only "on my laptop" cannot be run by anyone else, or by you on a clean clone a
+year from now. It needs four things written down and committed: a Python version, packages at exact versions, a way to
+start it, and settings.
+
+**Packaging.** `pyproject.toml` is the one file where the project describes itself: its name, the Python it needs, its
+dependencies and the command it installs (`knowledge_assistant`). The code lives in `src/knowledge_assistant/`
+("`src` layout"), so tests can only use the *installed* package, as a user would.
+
+**uv** is one tool for Python, the virtual environment, packages and the lock file. `uv run` runs a command inside the
+environment without activating anything. `pyproject.toml` says what we *want* (`>=2.5`); `uv.lock` says what we *got*
+(`2.14.4`) and is committed, so everyone installs the same versions.
+
+**Typed settings.** Values the code needs but must not hard-code (where the library is, which model to call) are fields of
+a typed class with defaults, so the program works with no file at all. The order, strongest first: environment variables
+`KA_...`, then `config.toml`, then the defaults. A wrong type or an unknown key stops the program **at start** with a
+message that names the key (*fail fast*). The real `config.toml` is ignored by Git; `config.example.toml` is committed.
+
+**The command-line tool** is a plain function with `argparse`. `main(argv)` takes a list and returns an exit code, so
+tests call it directly; `run()` only hands the code to the operating system. Later steps add subcommands.
+
+**Mistakes to avoid:** a dependency range with no lock file (a new release changes your build); code next to
+`pyproject.toml` (tests pass on code that is not packaged right); settings read from a plain dictionary (a typo silently
+gives `None`); finding a bad setting only when it is first used.
+
+## Theory in detail
 
 ### The problem: "it works on my machine"
 

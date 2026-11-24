@@ -10,7 +10,38 @@ stored yet: step 6 puts the vectors in the index.
 
 All numbers were measured on this laptop on 2026-11-24 with the real bge-m3 on the Apple GPU.
 
-## Theory
+## Theory in short
+
+What is done here and what for. The details follow in the next part.
+
+**The problem.** Keyword search misses "begin artificial respiration" as an answer to "the casualty is not breathing": no
+shared word. An **embedding** is a list of numbers a model makes from a text so that texts with similar meaning get similar
+lists. A question and the passages that answer it land close together, so search becomes "find the nearest passages". The model
+learns this by **contrastive training**: pairs that belong together are pulled together, others pushed apart. bge-m3 learned it on
+more than 100 languages in one space, so a question in one language finds a passage in another.
+
+**Two vectors from one model.** The **dense** vector (1,024 numbers, scaled to length 1) stands for the meaning of the whole
+text; similarity is a dot product (cosine). It finds paraphrases and works across languages, but blurs exact terms. The
+**sparse** vector gives a learned weight to each word piece that occurs (rare, distinctive pieces weigh more); it finds exact
+words, names, numbers and acronyms but knows no synonyms and shares nothing across languages. Step 7 combines them. Scores are
+not probabilities: only the ranking matters.
+
+**How we run it.** bge-m3 is an XLM-RoBERTa transformer (24 layers, 568 million parameters). We wrote the two outputs ourselves
+(about a hundred lines of PyTorch): dense is the first token's hidden state, normalised; sparse is a small linear layer on every
+token, keeping the positive part. It runs on the Apple GPU (MPS, 16-bit), the weights take 1.14 GB. Texts are **batched**,
+sorted by length (less padding), with an attention mask so padding does not change a result. Batch 16 was chosen by measuring:
+bigger was slower.
+
+**How we know it is right.** From four sides: the weights' checksum; the model card's example reproduced to within 0.0003; a
+tiny random model in the tests that checks the properties of our code; and real passages with real questions.
+
+**Measured:** about 15,000 tokens/s, 37 to 41 passages/s; the whole library (10,917 passages) in about 5 minutes.
+
+**Mistakes to avoid:** reading a score as a percentage or setting a fixed threshold before the evals; assuming a bigger batch is
+faster; trusting a model implementation with no check against a known result; loading weights from an untrusted source
+(a pickle file can run code).
+
+## Theory in detail
 
 ### The problem: comparing meaning
 

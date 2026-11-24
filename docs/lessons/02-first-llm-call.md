@@ -10,7 +10,37 @@ All numbers in this lesson were measured on this laptop on 2026-11-24 with `qwen
 0.40.13. They are examples of how to read the output, not promises; they will differ on another
 machine, and some of them (the long prompt) change an architecture decision, as the last part says.
 
-## Theory
+## Theory in short
+
+What is done here and what for. The details follow in the next part.
+
+**What a model does.** It predicts the next **token** (a piece of text: a word, a fragment, punctuation) given the text so far,
+and writes an answer by doing this over and over. Other languages need more tokens per word, so they cost more.
+
+**Two phases with different limits.** **Prefill**: the model reads the whole prompt at once, limited by computing power; it
+is the wait before the first token. **Decode**: it writes one token at a time and must read all its weights from memory for
+each, limited by memory speed; it is the writing speed. In RAG the prompt is long (passages) and the answer short, so
+prefill decides how long the user waits. We measured 71 tokens/s of prefill and 11 to 16 tokens/s of decode.
+
+**Memory.** The weights are 27.8 billion numbers; **quantization** (here 4 bits) shrinks them to 18.5 GB and also speeds up
+decoding, at a small cost in accuracy. The **KV cache** keeps what the model computed for earlier tokens and grows with the
+context (about 0.25 MB per token here). **Prompt caching** reuses the cache when a new prompt starts with the same tokens, so
+put what never changes (instructions) first and what changes (passages, question) last.
+
+**Behaviour to know.** A cold start reads the model from disk (10 s against 0.2 s warm). Ollama unloads a model after
+5 minutes idle. A **thinking** model writes reasoning tokens before the answer; they cost time and can be turned off with
+`reasoning_effort`.
+
+**The call.** Our code uses only the OpenAI-compatible `POST /v1/chat/completions`, with **streaming**, because only a stream
+shows when the first token arrives. The `ask` command prints the answer on stdout and the numbers on stderr.
+
+**The finding that matters:** a RAG prompt of 3,000 to 4,000 tokens means a 40 to 55 second wait for the first word on this
+setup. This is recorded for step 15 (model comparison), not fixed here.
+
+**Mistakes to avoid:** judging memory by the process size (the weights are in GPU memory); changing the start of a prompt on
+every request (loses the cache); assuming the first request is typical (it is the cold one).
+
+## Theory in detail
 
 ### What a language model does
 

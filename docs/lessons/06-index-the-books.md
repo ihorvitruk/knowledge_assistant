@@ -10,7 +10,38 @@ seconds and does not even load the model. Searching the index is step 7.
 
 All numbers were measured on this laptop on 2026-11-24 with the 21 books of the library.
 
-## Theory
+## Theory in short
+
+What is done here and what for. The details follow in the next part.
+
+**The problem.** After step 5 each passage has two vectors. Answering a question means finding the passages whose
+vectors are nearest to the question's. Comparing the question with all 10,917 passages works today, but it grows with
+the library. A **vector database** (Qdrant) keeps the vectors on disk with an index that finds the nearest ones fast
+(**HNSW**, a layered graph; the answer is approximate, a little exactness for a lot of speed), and filters by the data
+stored beside them.
+
+**What is stored.** One **point** for each passage: two named vectors (the meaning vector and the word weights), and a
+**payload** with the text and everything a citation needs (title, author, page, file). So a search hit can be shown
+without opening the book again.
+
+**The one idea that makes the command useful: re-index only what changed.** Each book gets a **key**, a hash of
+everything that decides what its passages look like: the file's content, its title and author, the cutting settings, the
+embedding model. The key is stored with every passage. A run compares the keys on disk with the keys in the index:
+same key and all passages there means *unchanged*; nothing means *new*; anything else means *changed*; a book in the index
+and not on disk is *removed*. No separate list of "what was done last time" exists, since the index itself is the record.
+
+**Why it is safe to stop.** Passage ids are computed from the book and the number, so a repeated write *replaces* a passage
+and never duplicates it. New passages are written first, and the old ones of the book are deleted only when the last new
+one is in. A run that is stopped leaves a usable index (a book may be half old, half new for a while); the next run
+sees it and finishes the book.
+
+**What a run does:** read the books, check Qdrant, let the local model fill in missing titles (lesson 5a), compare the keys,
+and load the model *only if* there is something to embed. With nothing changed it takes about ten seconds.
+
+**The mistakes to avoid** (and the questions asked about them): trusting file dates instead of content; random ids
+that duplicate on a repeat; deleting the old data before the new is complete; mixing vectors of two models.
+
+## Theory in detail
 
 ### What a vector database does
 

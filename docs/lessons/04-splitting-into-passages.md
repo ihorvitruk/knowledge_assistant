@@ -10,7 +10,38 @@ step 6 puts them in the index.
 
 All numbers were measured on this laptop on 2026-11-24 with the 21 PDF books in the library.
 
-## Theory
+## Theory in short
+
+What is done here and what for. The details follow in the next part.
+
+**The problem.** Search looks for the few paragraphs that answer a question, not for a book. So each book is cut into
+**passages**, and each passage gets one vector. A passage on one topic gets a sharp vector; a whole book gets a blur. The size
+is a trade-off: small passages are precise and cite exactly but may lack context; large ones keep context but blur topics and
+fill the answer model's prompt (which is slow, lesson 2). We start at **400 tokens**, about a page, as a setting that the search
+eval will tune.
+
+**Tokens, counted as the embedding model counts them.** "400 tokens" means 400 tokens of bge-m3, so we load its tokenizer file
+and count with it. Technical words split into several pieces (`pneumothorax` is 4 tokens), so a medical book has more tokens
+per word than ordinary text.
+
+**The algorithm** (sentence packing): cut the text into sentences; pack whole sentences into a passage up to the target;
+repeat the last sentences of one passage at the start of the next (**overlap**, 50 tokens), so a thought on a boundary is whole
+in at least one; join a short tail (under 100 tokens) to the passage before it. A PDF book is one stream, so a passage can cover
+two pages and is addressed by a range (`48-49`); EPUB and DOCX are cut inside each section and never across a heading.
+
+**Cleaning the text of a PDF.** Running headers, footers and page numbers repeat on the pages around; a short line at the page
+edge that repeats on neighbouring pages (ignoring digits) is removed. Lines are joined, and a word split by a hyphen at a line
+end is repaired. To trust a rule that deletes text, look at what it deleted.
+
+**A lesson in method.** The first sentence splitter passed all tests and then did not finish on the real library: it was
+quadratic. Test with data of real size and watch how the time grows when the input doubles.
+
+**Measured:** 21 books, 10,917 passages, median 386 tokens, 91% between 350 and 400, 11.4 s.
+
+**Mistakes to avoid:** guessing the size instead of measuring it; counting characters or words instead of the model's tokens;
+cutting sentences in half; leaving page headers in the middle of sentences; testing only on small inputs.
+
+## Theory in detail
 
 ### Why a book is cut into passages
 

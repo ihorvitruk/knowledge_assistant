@@ -5,7 +5,35 @@ Plan step 1. Stories: 8.3, 8.4. ADR: 0001, with 0004, 0006 and 0010 for what the
 By the end of this lesson `docker compose up -d` starts Qdrant, Kiwix and Postgres, and
 `uv run knowledge_assistant check` asks each of them a real question and reports what it found.
 
-## Theory
+## Theory in short
+
+What is done here and what for. The details follow in the next part.
+
+**The problem.** The project needs three servers: Qdrant (vectors), Kiwix (Wikipedia from ZIM files) and Postgres
+(chats). Installing them by hand on the Mac spreads files over the system, lets versions drift and is hard to undo.
+A **container** gives each server its own small world, started from a recipe that is the same every time.
+
+**The pieces.** An **image** is a read-only template (the program and what it needs); a **container** is one running
+instance of it. A container is not a virtual machine: it is a normal process on the host's kernel, cut off by
+namespaces and cgroups, so it starts in a second and idles at almost no cost. macOS is not Linux, so on a Mac all the
+containers run in **one hidden Linux VM** (here Colima, 4 CPU and 8 GiB). That VM cannot use the Apple GPU, which is why
+Ollama and our own model code run outside Docker.
+
+**Reproducible and private.** Every image is pinned to an exact version (no `latest`). Ports are published as
+`127.0.0.1:...`, so the services are reachable only from this laptop. Data lives in **named volumes** (the Qdrant index,
+the Postgres database), which survive `docker compose down`; the ZIM files are a **read-only bind mount**. `down -v`
+deletes the volumes and the data with them.
+
+**Compose** describes the three services in one file; `docker compose up -d` starts them all.
+
+**Running is not ready.** A container can be "Up" while the program inside has failed. So `knowledge_assistant check`
+does not look at Docker; it asks each service a real question (Qdrant's version and readiness, Kiwix's count of ZIM
+files, a `SELECT` in Postgres) and prints what it found and one thing to do.
+
+**Mistakes to avoid:** `latest` tags; publishing a port on all interfaces; keeping data inside a container; trusting
+"Up"; `down -v` by habit.
+
+## Theory in detail
 
 ### The problem: servers you do not want to install
 
