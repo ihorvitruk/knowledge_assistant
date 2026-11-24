@@ -35,7 +35,7 @@ Steps run on Sonnet; eval design and code review run on Opus.
 | 1 | Services in Docker | `docker compose up -d` starts Qdrant, Kiwix, Postgres; `knowledge_assistant check` sees them | containers, volumes, ports; Docker on a Mac and the GPU | 8.3, 8.4; ADR 0001 | done |
 | 2 | First LLM call | `knowledge_assistant ask --no-search` answers from the model; time to first token, tokens and memory printed | how inference works: tokens, prefill and decode, quantization, the context cache | ADRs 0002, 0003 | done |
 | 3 | Read the books | `knowledge_assistant books --dry-run` lists each book with its text size, and the skipped files with reasons | PDF, EPUB, DOCX and TXT inside; text layers | 1.1, 1.5 | done |
-| 4 | Split into passages | passages of about 400 tokens with title, author, page or chapter | chunking strategies and their trade-offs | 1.3; ADR 0004 | not started |
+| 4 | Split into passages | passages of about 400 tokens with title, author, page or chapter | chunking strategies and their trade-offs | 1.3; ADR 0004 | done |
 | 5 | Embeddings | bge-m3 on the GPU turns a passage into a meaning vector and a word-weight vector; speed and memory printed | embeddings, dense and sparse vectors, similarity | ADR 0004 | not started |
 | 6 | Index the books | `knowledge_assistant index` fills Qdrant; a second run does only what changed | vector databases, HNSW, file fingerprints | 1.1, 1.2, 1.5 | not started |
 | 7 | Hybrid book search | `knowledge_assistant search books "..."` returns passages found by meaning and by exact words | BM25 and sparse search, hybrid search, reciprocal rank fusion | 1.4 | not started |

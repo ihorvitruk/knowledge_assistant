@@ -3,6 +3,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 import pytest
+from builders import make_tokenizer
 from conftest import chat_chunk, usage_chunk
 
 from knowledge_assistant.cli import main
@@ -261,6 +262,93 @@ def test_books_without_dry_run_explains_that_indexing_comes_later(capsys):
 
     err = capsys.readouterr().err
     assert "--dry-run" in err and "step 6" in err
+
+
+# --- passages ----------------------------------------------------------------
+
+
+def sentences(count: int, length: int = 10) -> str:
+    return " ".join(" ".join([f"S{i}"] + ["w"] * (length - 2) + ["end."]) for i in range(count))
+
+
+def make_passage_library(monkeypatch, target: int = 60) -> None:
+    """A library with one book of 12 sentences and a tiny tokenizer; small passages."""
+    make_tokenizer(Path("models/bge-m3/tokenizer.json"))
+    Path("library/books").mkdir(parents=True)
+    Path("library/books/notes.txt").write_text(sentences(12))
+    monkeypatch.setenv("KA_PASSAGES__TARGET_TOKENS", str(target))
+    monkeypatch.setenv("KA_PASSAGES__OVERLAP_TOKENS", "10")
+    monkeypatch.setenv("KA_PASSAGES__MIN_TOKENS", "10")
+
+
+def test_passages_reports_each_book_and_the_totals(capsys, monkeypatch):
+    make_passage_library(monkeypatch)
+
+    assert main(["passages"]) == 0
+
+    out = capsys.readouterr().out
+    assert "notes.txt" in out
+    assert "1 book" in out and "passages" in out
+    assert "median" in out and "max" in out
+
+
+def test_passages_show_prints_samples_with_a_citation(capsys, monkeypatch):
+    make_passage_library(monkeypatch)
+    Path("library/books/notes.txt").write_text(sentences(12))
+
+    assert main(["passages", "--show", "1"]) == 0
+
+    out = capsys.readouterr().out
+    assert "cite as:" in out and '"notes"' in out
+    assert "--- passage 2 of 3" in out  # one sample, taken from the middle
+    assert out.rstrip().endswith("end.")
+
+
+def test_passages_of_one_file(capsys, monkeypatch):
+    make_passage_library(monkeypatch)
+    Path("library/books/other.txt").write_text(sentences(3))
+
+    assert main(["passages", "library/books/notes.txt"]) == 0
+
+    out = capsys.readouterr().out
+    assert "notes.txt" in out and "other.txt" not in out
+
+
+def test_passages_without_the_tokenizer_says_how_to_get_it(capsys):
+    Path("library/books").mkdir(parents=True)
+    Path("library/books/notes.txt").write_text("Hello there.")
+
+    assert main(["passages"]) == 1
+
+    err = capsys.readouterr().err
+    assert "tokenizer" in err and "models/bge-m3/tokenizer.json" in err and "curl" in err
+
+
+def test_passages_in_a_missing_folder_fails_with_the_folder_name(capsys, monkeypatch):
+    make_tokenizer(Path("models/bge-m3/tokenizer.json"))
+
+    assert main(["passages"]) == 1
+
+    assert "does not exist" in capsys.readouterr().err
+
+
+def test_passages_lists_the_files_it_could_not_read(capsys, monkeypatch):
+    make_passage_library(monkeypatch)
+    Path("library/books/broken.pdf").write_bytes(b"not a pdf")
+
+    assert main(["passages"]) == 0
+
+    out = capsys.readouterr().out
+    assert "1 skipped" in out
+
+
+def test_passages_stops_on_settings_that_do_not_fit_together(capsys, monkeypatch):
+    monkeypatch.setenv("KA_PASSAGES__TARGET_TOKENS", "100")
+    monkeypatch.setenv("KA_PASSAGES__OVERLAP_TOKENS", "100")
+
+    assert main(["passages"]) == 2
+
+    assert "overlap" in capsys.readouterr().err
 
 
 def test_running_without_a_command_shows_help(capsys):

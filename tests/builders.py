@@ -10,6 +10,7 @@ import zipfile
 from pathlib import Path
 
 from pypdf import PdfReader, PdfWriter
+from tokenizers import Tokenizer, models, pre_tokenizers
 
 # --- PDF ---------------------------------------------------------------------
 
@@ -179,4 +180,16 @@ def make_docx(
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr("word/document.xml", document)
         archive.writestr("docProps/core.xml", core)
+    return path
+
+
+# --- tokenizer ---------------------------------------------------------------
+
+
+def make_tokenizer(path: Path) -> Path:
+    """A tiny tokenizer file that counts words and punctuation marks, like bge-m3's file in miniature."""
+    tokenizer = Tokenizer(models.WordLevel({"[UNK]": 0}, unk_token="[UNK]"))
+    tokenizer.pre_tokenizer = pre_tokenizers.Whitespace()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tokenizer.save(str(path))
     return path

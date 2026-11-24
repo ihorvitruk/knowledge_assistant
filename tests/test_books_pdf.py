@@ -5,6 +5,7 @@ from builders import make_pdf, make_protected_pdf
 
 from knowledge_assistant.books import BookSkipped, read_book
 from knowledge_assistant.books.model import clean_text
+from knowledge_assistant.books.pdf import page_text
 
 
 def write(path: str, data: bytes) -> Path:
@@ -91,3 +92,8 @@ def test_control_characters_from_broken_fonts_are_removed():
 
 def test_clean_text_trims_line_ends_and_uses_plain_line_breaks():
     assert clean_text("a  \r\nb \n\n\n\nc") == "a\nb\n\nc"
+
+
+def test_a_hyphen_that_pdfium_marks_with_a_special_character_is_put_back():
+    # PDFium writes the hyphen of "self-aid" at a line break as U+FFFE and drops the line break.
+    assert page_text("a self\ufffeaid kit and free\ufffebody diagrams") == "a self-aid kit and free-body diagrams"

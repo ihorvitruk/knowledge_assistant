@@ -10,11 +10,21 @@ from pathlib import Path
 
 import pypdfium2 as pdfium
 
+from knowledge_assistant.books.cleanup import remove_running_headers
 from knowledge_assistant.books.model import Book, BookSkipped, Unit, clean_text
 
 # A scan may still have a stray page number as text on a few pages. A book is
 # treated as a scan when fewer than this share of its pages has any text.
 MIN_SHARE_OF_PAGES_WITH_TEXT = 0.1
+
+
+def page_text(raw: str) -> str:
+    """The text of one page, cleaned.
+
+    PDFium writes a hyphen that fell at the end of a line, as in "self-aid", as the
+    character U+FFFE and drops the line break. Put the hyphen back.
+    """
+    return clean_text(raw.replace("\ufffe", "-"))
 
 
 def read_pdf(path: Path) -> Book:
@@ -34,7 +44,7 @@ def read_pdf(path: Path) -> Book:
             page = document[index]
             text_page = page.get_textpage()
             try:
-                text = clean_text(text_page.get_text_range())
+                text = page_text(text_page.get_text_range())
             finally:
                 text_page.close()
                 page.close()
@@ -52,6 +62,8 @@ def read_pdf(path: Path) -> Book:
             "(reading scans needs OCR, which is not part of V1)"
         )
 
+    units, removed_lines = remove_running_headers(units)
+
     title = " ".join(clean_text(metadata.get("Title", "")).split())
     author = " ".join(clean_text(metadata.get("Author", "")).split())
-    return Book(path, "pdf", title or path.stem, author or None, tuple(units))
+    return Book(path, "pdf", title or path.stem, author or None, tuple(units), removed_lines)

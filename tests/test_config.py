@@ -14,6 +14,11 @@ def test_defaults_work_without_a_config_file():
     assert settings.ollama.base_url == "http://localhost:11434/v1"
     assert settings.ollama.answer_model == "qwen3.8:27b"
     assert settings.ollama.timeout_seconds == 600
+    assert settings.passages.target_tokens == 400
+    assert settings.passages.overlap_tokens == 50
+    assert settings.passages.min_tokens == 100
+    assert settings.models.dir == Path("models")
+    assert settings.models.embedding == "bge-m3"
     assert settings.services.qdrant_url == "http://localhost:6333"
     assert settings.services.kiwix_url == "http://localhost:8080"
     assert settings.services.postgres_host == "localhost"

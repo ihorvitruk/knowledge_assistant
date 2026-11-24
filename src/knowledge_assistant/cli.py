@@ -4,14 +4,17 @@ import argparse
 import sys
 import time
 from collections.abc import Iterator, Sequence
+from pathlib import Path
 from importlib.metadata import version
 
 from pydantic import BaseModel, ValidationError
 
-from knowledge_assistant.books import Book, LibraryError, SkippedFile, read_library
+from knowledge_assistant.books import Book, BookSkipped, LibraryError, SkippedFile, read_book, read_library
 from knowledge_assistant.books import report as books_report
 from knowledge_assistant.checks import run_checks
 from knowledge_assistant.config import CONFIG_FILE, Settings, load_settings
+from knowledge_assistant.passages import TokenizerMissing, load_token_counter, make_passages, tokenizer_path
+from knowledge_assistant.passages import report as passages_report
 from knowledge_assistant.llm import LLMError, format_stats, loaded_model_info, stream_chat
 
 EXIT_OK = 0
@@ -35,6 +38,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--dry-run",
         action="store_true",
         help="read every book and report what was found, without indexing anything",
+    )
+    passages = commands.add_parser("passages", help="cut the books into passages and report them")
+    passages.add_argument(
+        "path",
+        nargs="?",
+        type=Path,
+        help="one book file or a folder of books; by default every book in the library",
+    )
+    passages.add_argument(
+        "--show", type=int, default=0, metavar="N", help="also print N sample passages"
     )
     ask = commands.add_parser("ask", help="ask the model a question")
     ask.add_argument("question")
@@ -140,6 +153,61 @@ def list_books(dry_run: bool) -> int:
     return EXIT_OK
 
 
+def cut_passages(path: Path | None, show: int) -> int:
+    settings = read_settings()
+    if settings is None:
+        return EXIT_USAGE
+
+    try:
+        count_tokens = load_token_counter(
+            tokenizer_path(settings.models.dir, settings.models.embedding)
+        )
+    except TokenizerMissing as error:
+        print(f"knowledge_assistant: {error}", file=sys.stderr)
+        return EXIT_FAILED
+
+    started = time.perf_counter()
+    try:
+        if path is not None and path.is_file():
+            root = path.parent
+            try:
+                results = iter([read_book(path)])
+            except BookSkipped as skipped:
+                results = iter([SkippedFile(path, str(skipped))])
+        else:
+            root = path or settings.library.books_dir
+            results = read_library(root)
+    except LibraryError as error:
+        print(f"knowledge_assistant: {error}", file=sys.stderr)
+        return EXIT_FAILED
+
+    print(passages_report.header())
+    all_passages = []
+    books = skipped_count = removed_lines = 0
+    for item in results:
+        if isinstance(item, Book):
+            made = make_passages(item, count_tokens, settings.passages)
+            all_passages.extend(made)
+            books += 1
+            removed_lines += item.removed_lines
+            print(passages_report.book_line(root, item.path, made), flush=True)
+        else:
+            skipped_count += 1
+            for line in books_report.skipped_lines(root, item):
+                print(line, flush=True)
+
+    print()
+    for line in passages_report.summary_lines(
+        books, skipped_count, all_passages, removed_lines, time.perf_counter() - started
+    ):
+        print(line)
+    for number in range(min(show, len(all_passages))):
+        position = len(all_passages) * (2 * number + 1) // (2 * min(show, len(all_passages)))
+        for line in passages_report.sample_lines(position, len(all_passages), all_passages[position]):
+            print(line)
+    return EXIT_OK
+
+
 def ask_model(question: str, no_search: bool, thinking: str | None) -> int:
     settings = read_settings()
     if settings is None:
@@ -189,6 +257,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return check_setup()
     if args.command == "books":
         return list_books(args.dry_run)
+    if args.command == "passages":
+        return cut_passages(args.path, args.show)
     if args.command == "ask":
         return ask_model(args.question, args.no_search, args.thinking)
 

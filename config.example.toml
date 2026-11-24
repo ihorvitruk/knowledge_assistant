@@ -27,3 +27,15 @@ postgres_port = 5432
 postgres_user = "knowledge_assistant"
 postgres_password = "knowledge_assistant" # local database only
 postgres_database = "knowledge_assistant"
+
+[passages]
+# How a book is cut into passages (ADR 0004). These are starting values; the
+# search eval tunes them. Sizes are counted in tokens of the embedding model.
+target_tokens = 400  # a passage is closed before it would pass this size
+overlap_tokens = 50  # the end of one passage is repeated at the start of the next
+min_tokens = 100     # a shorter tail is joined to the passage before it
+
+[models]
+# Model files for our own code (not Ollama). Large, so not in Git.
+dir = "models"
+embedding = "bge-m3"

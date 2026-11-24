@@ -11,7 +11,7 @@ A wrong type or an unknown key is an error at start, never silently ignored.
 
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -31,6 +31,27 @@ class Section(BaseModel):
 class LibrarySettings(Section):
     books_dir: Path = Path("library/books")
     zim_dir: Path = Path("library/zim")
+
+
+class PassageSettings(Section):
+    """How a book is cut into passages (ADR 0004). Starting values: the search eval tunes them."""
+
+    target_tokens: int = Field(400, gt=0)  # a passage is closed before it would pass this size
+    overlap_tokens: int = Field(50, ge=0)  # the end of one passage is repeated at the start of the next
+    min_tokens: int = Field(100, ge=0)  # a shorter tail is joined to the passage before it
+
+    @model_validator(mode="after")
+    def overlap_is_smaller_than_the_target(self) -> "PassageSettings":
+        if self.overlap_tokens >= self.target_tokens:
+            raise ValueError("overlap_tokens must be smaller than target_tokens")
+        return self
+
+
+class ModelsSettings(Section):
+    """Where the model files for our own code live. They are large and not in Git."""
+
+    dir: Path = Path("models")
+    embedding: str = "bge-m3"
 
 
 class ServicesSettings(Section):
@@ -68,6 +89,8 @@ class Settings(BaseSettings):
 
     library: LibrarySettings = Field(default_factory=LibrarySettings)
     ollama: OllamaSettings = Field(default_factory=OllamaSettings)
+    passages: PassageSettings = Field(default_factory=PassageSettings)
+    models: ModelsSettings = Field(default_factory=ModelsSettings)
     services: ServicesSettings = Field(default_factory=ServicesSettings)
 
     @classmethod

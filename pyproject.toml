@@ -9,6 +9,7 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "pydantic-settings>=2.5",
     "pypdfium2>=5.15.2",
+    "tokenizers>=0.23.3",
 ]
 
 [project.scripts]
