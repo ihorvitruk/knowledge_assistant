@@ -1,3 +1,4 @@
+import shutil
 from importlib.metadata import version
 from pathlib import Path
 
@@ -178,6 +179,88 @@ def test_ask_still_prints_the_numbers_when_memory_is_not_reported(
     assert main(["ask", "--no-search", "Say hello."]) == 0
 
     assert "memory" in capsys.readouterr().err
+
+
+# --- books -------------------------------------------------------------------
+
+SAMPLE_EPUB = Path(__file__).parent / "fixtures" / "sample.epub"
+
+
+def make_library() -> None:
+    """A books folder with two readable books and one broken PDF."""
+    books = Path("library/books")
+    (books / "sub").mkdir(parents=True)
+    (books / "notes.txt").write_text("Boil the water.\nLet it cool.\n")
+    shutil.copy(SAMPLE_EPUB, books / "sub" / "sample.epub")
+    (books / "sub" / "broken.pdf").write_bytes(b"not a pdf")
+    (books / ".gitkeep").touch()
+
+
+def test_books_dry_run_lists_each_book_and_each_skipped_file(capsys):
+    make_library()
+
+    assert main(["books", "--dry-run"]) == 0
+
+    out = capsys.readouterr().out
+    assert "notes.txt" in out
+    assert "sub/sample.epub" in out
+    assert "SKIP" in out and "sub/broken.pdf" in out
+    assert "not a valid PDF" in out
+    assert ".gitkeep" not in out
+
+
+def test_books_dry_run_shows_the_size_of_each_book(capsys):
+    make_library()
+
+    main(["books", "--dry-run"])
+
+    lines = capsys.readouterr().out.splitlines()
+    notes = next(line for line in lines if line.endswith("notes.txt"))
+    assert notes.startswith("ok")
+    assert "txt" in notes
+    assert "28" in notes  # the text is 28 characters long
+
+
+def test_books_dry_run_ends_with_totals(capsys):
+    make_library()
+
+    main(["books", "--dry-run"])
+
+    out = capsys.readouterr().out
+    assert "2 books read, 1 skipped" in out
+    assert "characters" in out and "passages" in out
+
+
+def test_books_dry_run_in_an_empty_folder_says_so(capsys):
+    Path("library/books").mkdir(parents=True)
+
+    assert main(["books", "--dry-run"]) == 0
+
+    assert "no books" in capsys.readouterr().out
+
+
+def test_books_in_a_missing_folder_fails_with_the_folder_name(capsys):
+    assert main(["books", "--dry-run"]) == 1
+
+    err = capsys.readouterr().err
+    assert "library/books" in err and "does not exist" in err
+
+
+def test_books_uses_the_folder_from_the_settings(capsys):
+    Path("my-books").mkdir()
+    Path("my-books/a.txt").write_text("hello")
+    Path("config.toml").write_text('[library]\nbooks_dir = "my-books"\n')
+
+    assert main(["books", "--dry-run"]) == 0
+
+    assert "a.txt" in capsys.readouterr().out
+
+
+def test_books_without_dry_run_explains_that_indexing_comes_later(capsys):
+    assert main(["books"]) == 2
+
+    err = capsys.readouterr().err
+    assert "--dry-run" in err and "step 6" in err
 
 
 def test_running_without_a_command_shows_help(capsys):

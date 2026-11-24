@@ -2,11 +2,14 @@
 
 import argparse
 import sys
+import time
 from collections.abc import Iterator, Sequence
 from importlib.metadata import version
 
 from pydantic import BaseModel, ValidationError
 
+from knowledge_assistant.books import Book, LibraryError, SkippedFile, read_library
+from knowledge_assistant.books import report as books_report
 from knowledge_assistant.checks import run_checks
 from knowledge_assistant.config import CONFIG_FILE, Settings, load_settings
 from knowledge_assistant.llm import LLMError, format_stats, loaded_model_info, stream_chat
@@ -27,6 +30,12 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", metavar="command")
     commands.add_parser("config", help="show the settings in effect")
     commands.add_parser("check", help="check that the services are running and ready")
+    books = commands.add_parser("books", help="read the books in the library")
+    books.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="read every book and report what was found, without indexing anything",
+    )
     ask = commands.add_parser("ask", help="ask the model a question")
     ask.add_argument("question")
     ask.add_argument(
@@ -91,6 +100,46 @@ def check_setup() -> int:
     return EXIT_OK if all(result.ok for result in results) else EXIT_FAILED
 
 
+def list_books(dry_run: bool) -> int:
+    settings = read_settings()
+    if settings is None:
+        return EXIT_USAGE
+    if not dry_run:
+        print(
+            "knowledge_assistant: indexing the books is built in step 6; for now use --dry-run",
+            file=sys.stderr,
+        )
+        return EXIT_USAGE
+
+    root = settings.library.books_dir
+    started = time.perf_counter()
+    books: list[Book] = []
+    skipped: list[SkippedFile] = []
+    try:
+        results = read_library(root)
+        print(books_report.header())
+        for item in results:
+            if isinstance(item, Book):
+                books.append(item)
+                print(books_report.book_line(root, item), flush=True)
+            else:
+                skipped.append(item)
+                for line in books_report.skipped_lines(root, item):
+                    print(line, flush=True)
+    except LibraryError as error:
+        print(f"knowledge_assistant: {error}", file=sys.stderr)
+        return EXIT_FAILED
+
+    if not books and not skipped:
+        print(f"no books found in {root}; put PDF, EPUB, DOCX or TXT files there")
+        return EXIT_OK
+
+    print()
+    for line in books_report.summary_lines(books, skipped, time.perf_counter() - started):
+        print(line)
+    return EXIT_OK
+
+
 def ask_model(question: str, no_search: bool, thinking: str | None) -> int:
     settings = read_settings()
     if settings is None:
@@ -138,6 +187,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return show_config()
     if args.command == "check":
         return check_setup()
+    if args.command == "books":
+        return list_books(args.dry_run)
     if args.command == "ask":
         return ask_model(args.question, args.no_search, args.thinking)
 
