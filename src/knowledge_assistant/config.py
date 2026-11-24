@@ -81,6 +81,14 @@ class SearchSettings(Section):
         return self
 
 
+class WikiSettings(Section):
+    """Wikipedia and the other ZIM files, through kiwix-serve (ADR 0006). Starting values: the eval tunes them."""
+
+    articles_per_zim: int = Field(3, gt=0)  # the top articles of each ZIM that are fetched and cut into passages
+    passages: int = Field(30, gt=0)  # the best passages that are kept, to go to the reranker
+    disabled: list[str] = Field(default_factory=list)  # ZIM files not to search: their name, with or without the date
+
+
 class ServicesSettings(Section):
     """Where the services from docker-compose.yml listen.
 
@@ -120,6 +128,7 @@ class Settings(BaseSettings):
     models: ModelsSettings = Field(default_factory=ModelsSettings)
     index: IndexSettings = Field(default_factory=IndexSettings)
     search: SearchSettings = Field(default_factory=SearchSettings)
+    wiki: WikiSettings = Field(default_factory=WikiSettings)
     services: ServicesSettings = Field(default_factory=ServicesSettings)
 
     @classmethod

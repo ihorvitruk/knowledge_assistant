@@ -351,3 +351,99 @@ def fake_qdrant():
     for server in servers:
         server.shutdown()
         server.server_close()
+
+
+@dataclass
+class FakeKiwix:
+    """A fake kiwix-serve: a catalog, a search for each ZIM, and the pages of articles."""
+
+    url: str
+    zims: list[dict] = field(default_factory=list)  # {"id", "name", "title", "language", "tags", "articles", "flavour"}
+    results: dict[str, list[tuple[str, str]]] = field(default_factory=dict)  # zim id -> [(title, article path)]
+    pages: dict[str, str] = field(default_factory=dict)  # "/content/<zim id>/<path>" -> HTML
+    requests: list[str] = field(default_factory=list)  # paths with their query strings
+    broken: set[str] = field(default_factory=set)  # zim ids whose search fails
+
+
+def kiwix_zim(
+    zim_id: str, title: str = "A ZIM", *, language: str = "eng", fulltext: bool = True, articles: int = 100, flavour: str = ""
+) -> dict:
+    tags = f"_pictures:no;_ftindex:{'yes' if fulltext else 'no'}"
+    return {"id": zim_id, "name": zim_id.rsplit("_", 1)[0], "title": title, "language": language, "tags": tags,
+            "articles": articles, "flavour": flavour}  # fmt: skip
+
+
+@pytest.fixture
+def fake_kiwix():
+    """Start a fake kiwix-serve: `server = fake_kiwix()`; fill `server.zims`, `server.results` and `server.pages`."""
+    servers: list[ThreadingHTTPServer] = []
+
+    def start() -> FakeKiwix:
+        fake = FakeKiwix(url="")
+
+        class Handler(BaseHTTPRequestHandler):
+            def _send(self, status: int, body: str, kind: str = "text/html") -> None:
+                data = body.encode()
+                self.send_response(status)
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self):
+                from urllib.parse import parse_qs, unquote, urlparse
+
+                fake.requests.append(self.path)
+                parsed = urlparse(self.path)
+                query = parse_qs(parsed.query)
+                if parsed.path == "/catalog/v2/entries":
+                    entries = "".join(
+                        f"<entry><title>{z['title']}</title><language>{z['language']}</language>"
+                        f"<name>{z['name']}</name><flavour>{z['flavour']}</flavour><tags>{z['tags']}</tags>"
+                        f"<articleCount>{z['articles']}</articleCount>"
+                        f'<link type="text/html" href="/content/{z["id"]}" /></entry>'
+                        for z in fake.zims
+                    )
+                    self._send(
+                        200,
+                        '<feed xmlns="http://www.w3.org/2005/Atom">'
+                        f"<totalResults>{len(fake.zims)}</totalResults>{entries}</feed>",
+                        "application/xml",
+                    )
+                elif parsed.path == "/search":
+                    zim = query["content"][0]
+                    if zim in fake.broken:
+                        self._send(500, "boom")
+                        return
+                    found = fake.results.get(zim, [])[: int(query.get("pageLength", ["10"])[0])]
+                    items = "".join(
+                        f"<item><title>{title}</title><link>/content/{zim}/{path}</link>"
+                        f"<book><title>x</title></book><wordCount>1,234</wordCount></item>"
+                        for title, path in found
+                    )
+                    total = len(fake.results.get(zim, []))
+                    self._send(
+                        200,
+                        '<rss version="2.0" xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/"><channel>'
+                        f"<opensearch:totalResults>{total:,}</opensearch:totalResults>{items}</channel></rss>",
+                        "application/xml",
+                    )
+                elif unquote(parsed.path) in fake.pages:
+                    self._send(200, fake.pages[unquote(parsed.path)])
+                else:
+                    self._send(404, "not found")
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
+        servers.append(server)
+        fake.url = f"http://127.0.0.1:{server.server_port}"
+        return fake
+
+    yield start
+
+    for server in servers:
+        server.shutdown()
+        server.server_close()

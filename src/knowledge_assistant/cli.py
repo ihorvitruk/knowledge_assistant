@@ -32,6 +32,8 @@ from knowledge_assistant.index import make_plan
 from knowledge_assistant.index import report as index_report
 from knowledge_assistant.passages import TokenizerMissing, load_token_counter, make_passages, tokenizer_path
 from knowledge_assistant.passages import report as passages_report
+from knowledge_assistant.wiki import Kiwix, KiwixError, search_wiki
+from knowledge_assistant.wiki import report as wiki_report
 from knowledge_assistant.search import report as search_report
 from knowledge_assistant.search import search_books
 from knowledge_assistant.index.qdrant import MODES
@@ -92,6 +94,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="N",
         help="instead, embed N passages from the library and report speed and memory",
     )
+    commands.add_parser("zims", help="list the ZIM files (Wikipedia and others) and which are searched")
     search = commands.add_parser("search", help="find the passages that answer a question")
     sources = search.add_subparsers(dest="source", metavar="source", required=True)
     search_books_parser = sources.add_parser("books", help="search the books in the index")
@@ -106,6 +109,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="hybrid fuses the search by meaning and the search by words; or use one of them alone",
     )
     search_books_parser.add_argument("--full", action="store_true", help="print the whole passage, not the start")
+    search_wiki_parser = sources.add_parser("wiki", help="search Wikipedia and the other ZIM files")
+    search_wiki_parser.add_argument("question", help="the question, in any language")
+    search_wiki_parser.add_argument(
+        "--keywords",
+        help="the words for the full-text search, in English (the question itself if left out; "
+        "a later step makes the keywords from the question)",
+    )
+    search_wiki_parser.add_argument(
+        "--top", type=int, metavar="N", default=8, help="how many passages to print (the best of up to 30 kept)"
+    )
+    search_wiki_parser.add_argument("--full", action="store_true", help="print the whole passage, not the start")
     ask = commands.add_parser("ask", help="ask the model a question")
     ask.add_argument("question")
     ask.add_argument(
@@ -461,6 +475,83 @@ def index_books() -> int:
     return EXIT_OK
 
 
+def list_zims() -> int:
+    settings = read_settings()
+    if settings is None:
+        return EXIT_USAGE
+    try:
+        zims = Kiwix(settings.services.kiwix_url).zims()
+    except KiwixError as error:
+        print(f"knowledge_assistant: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    if not zims:
+        print(f"kiwix-serve serves no ZIM files; put them in {settings.library.zim_dir} and restart it")
+        return EXIT_OK
+    for line in wiki_report.zim_lines(zims, settings.library.zim_dir, settings.wiki.disabled):
+        print(line)
+    return EXIT_OK
+
+
+def find_in_wiki(question: str, keywords: str | None, top: int, full: bool) -> int:
+    settings = read_settings()
+    if settings is None:
+        return EXIT_USAGE
+    if not question.strip():
+        print("knowledge_assistant: the question is empty", file=sys.stderr)
+        return EXIT_USAGE
+    if top < 1:
+        print("knowledge_assistant: --top must be at least 1", file=sys.stderr)
+        return EXIT_USAGE
+
+    from knowledge_assistant.embeddings import Embedder, EmbedderMissing
+
+    models = settings.models
+    try:
+        count_tokens = load_token_counter(tokenizer_path(models.dir, models.embedding))
+        embedder = Embedder.load(
+            models.dir / models.embedding,
+            device=models.device,
+            batch_size=models.batch_size,
+            max_length=models.max_length,
+        )
+    except (TokenizerMissing, EmbedderMissing) as error:
+        print(f"knowledge_assistant: {error}", file=sys.stderr)
+        return EXIT_FAILED
+
+    kiwix = Kiwix(settings.services.kiwix_url)
+    embedding_time = 0.0
+
+    def timed_embed(texts: list[str]):
+        nonlocal embedding_time
+        started = time.perf_counter()
+        try:
+            return embedder.embed(texts)
+        finally:
+            embedding_time += time.perf_counter() - started
+
+    keywords = (keywords or question).strip()
+    started = time.perf_counter()
+    try:
+        found = search_wiki(kiwix, kiwix.zims(), question, keywords, timed_embed, count_tokens, settings)
+    except KiwixError as error:
+        print(f"knowledge_assistant: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    kiwix_time = time.perf_counter() - started - embedding_time
+
+    for line in wiki_report.header(question.strip(), keywords, found, settings.wiki.articles_per_zim):
+        print(line)
+    if not found.results:
+        print("\nnothing found: no article of the searched ZIM files matched the keywords")
+    for number, result in enumerate(found.results[:top], start=1):
+        for line in wiki_report.result_lines(number, result, full):
+            print(line)
+    for line in wiki_report.skipped_lines(found):
+        print(line)
+    print()
+    print(wiki_report.timing_line(kiwix_time, embedding_time))
+    return EXIT_OK
+
+
 def find_in_books(question: str, mode: str, top: int | None, full: bool) -> int:
     settings = read_settings()
     if settings is None:
@@ -661,6 +752,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return check_setup()
     if args.command == "catalog":
         return show_catalog(args.fill)
+    if args.command == "zims":
+        return list_zims()
+    if args.command == "search" and args.source == "wiki":
+        return find_in_wiki(args.question, args.keywords, args.top, args.full)
     if args.command == "search":
         return find_in_books(args.question, args.mode, args.top, args.full)
     if args.command == "index":

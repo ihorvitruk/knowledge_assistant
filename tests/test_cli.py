@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 from builders import make_tiny_embedding_model, make_tokenizer
-from conftest import chat_chunk, usage_chunk
+from conftest import chat_chunk, kiwix_zim, usage_chunk
 
 from knowledge_assistant.cli import main
 
@@ -918,3 +918,144 @@ def test_search_without_a_source_explains(capsys):
         main(["search"])
 
     assert stop.value.code == 2
+
+
+# --- zims and search wiki -----------------------------------------------------------------------
+
+
+def make_kiwix(fake_kiwix):
+    server = fake_kiwix()
+    server.zims = [
+        kiwix_zim("wiki_a_2025-01", "Wikipedia", articles=19191219),
+        kiwix_zim("med_b_2025-01", "MedWiki"),
+        kiwix_zim("noindex_c_2025-01", "No Index", fulltext=False),
+    ]
+    server.results = {
+        "wiki_a_2025-01": [("Water", "Water"), ("Fire", "Fire")],
+        "med_b_2025-01": [("Hydration", "Hydration")],
+    }
+    water = "Boil the water in the river. " * 6
+    server.pages = {
+        "/content/wiki_a_2025-01/Water": f"<h1>Water</h1><h2>Safety</h2><p>{water}</p>",
+        "/content/wiki_a_2025-01/Fire": "<h1>Fire</h1><p>Build the fire near the shelter.</p>",
+        "/content/med_b_2025-01/Hydration": "<h1>Hydration</h1><p>Drink the water in the river.</p>",
+    }
+    return server
+
+
+def use_kiwix(monkeypatch, server) -> None:
+    monkeypatch.setenv("KA_SERVICES__KIWIX_URL", server.url)
+
+
+def test_zims_lists_each_file_with_its_size_its_index_and_whether_it_is_searched(capsys, monkeypatch, fake_kiwix):
+    server = make_kiwix(fake_kiwix)
+    use_kiwix(monkeypatch, server)
+    zim_dir = Path("library/zim")
+    zim_dir.mkdir(parents=True)
+    (zim_dir / "wiki_a_2025-01.zim").write_bytes(b"x" * 2_500_000)
+
+    assert main(["zims"]) == 0
+
+    out = capsys.readouterr().out
+    assert "Wikipedia" in out and "19,191,219" in out and "2.5 MB" in out
+    assert "No Index" in out and "skipped: no full-text index" in out
+    assert "3 ZIM files" in out and "2 searched" in out and "1 without a full-text index" in out
+
+
+def test_zims_shows_a_zim_that_is_turned_off(capsys, monkeypatch, fake_kiwix):
+    use_kiwix(monkeypatch, make_kiwix(fake_kiwix))
+    monkeypatch.setenv("KA_WIKI__DISABLED", '["med_b"]')
+
+    assert main(["zims"]) == 0
+
+    out = capsys.readouterr().out
+    assert "turned off" in out and "1 turned off" in out
+
+
+def test_zims_names_a_file_that_is_on_disk_but_not_served(capsys, monkeypatch, fake_kiwix):
+    use_kiwix(monkeypatch, make_kiwix(fake_kiwix))
+    Path("library/zim").mkdir(parents=True)
+    Path("library/zim/new_d_2026-01.zim").write_bytes(b"x")
+
+    assert main(["zims"]) == 0
+
+    assert "new_d_2026-01.zim" in capsys.readouterr().out
+
+
+def test_zims_without_kiwix_says_how_to_start_it(capsys, monkeypatch, free_port):
+    monkeypatch.setenv("KA_SERVICES__KIWIX_URL", f"http://127.0.0.1:{free_port}")
+
+    assert main(["zims"]) == 1
+
+    assert "docker compose up -d" in capsys.readouterr().err
+
+
+def test_search_wiki_prints_passages_with_their_article_zim_and_link(capsys, monkeypatch, fake_kiwix):
+    server = make_kiwix(fake_kiwix)
+    use_kiwix(monkeypatch, server)
+    use_tiny_model(monkeypatch)
+
+    assert main(["search", "wiki", "boil the water in the river"]) == 0
+
+    out = capsys.readouterr().out
+    assert 'question: "boil the water in the river"' in out
+    assert "1. score " in out and "Wikipedia: Water > Safety" in out
+    assert f"{server.url}/content/wiki_a_2025-01/Water" in out
+    assert "searched 2 ZIM files" in out
+    assert "not used:" in out and "No Index: has no full-text index" in out
+
+
+def test_search_wiki_sends_the_keywords_and_not_the_question_to_kiwix(capsys, monkeypatch, fake_kiwix):
+    server = make_kiwix(fake_kiwix)
+    use_kiwix(monkeypatch, server)
+    use_tiny_model(monkeypatch)
+
+    assert main(["search", "wiki", "How do I make river water safe?", "--keywords", "river water purification"]) == 0
+
+    searches = [r for r in server.requests if r.startswith("/search")]
+    assert searches and all("pattern=river+water+purification" in r for r in searches)
+    assert 'keywords: "river water purification"' in capsys.readouterr().out
+
+
+def test_search_wiki_prints_at_most_top_passages(capsys, monkeypatch, fake_kiwix):
+    use_kiwix(monkeypatch, make_kiwix(fake_kiwix))
+    use_tiny_model(monkeypatch)
+
+    assert main(["search", "wiki", "boil the water", "--top", "2"]) == 0
+
+    out = capsys.readouterr().out
+    assert "2. score " in out and "3. score " not in out
+
+
+def test_search_wiki_that_finds_nothing_says_so(capsys, monkeypatch, fake_kiwix):
+    server = make_kiwix(fake_kiwix)
+    server.results = {}
+    use_kiwix(monkeypatch, server)
+    use_tiny_model(monkeypatch)
+
+    assert main(["search", "wiki", "xyzzy"]) == 0
+
+    assert "nothing found" in capsys.readouterr().out
+
+
+def test_search_wiki_without_kiwix_says_how_to_start_it(capsys, monkeypatch, free_port):
+    use_tiny_model(monkeypatch)
+    monkeypatch.setenv("KA_SERVICES__KIWIX_URL", f"http://127.0.0.1:{free_port}")
+
+    assert main(["search", "wiki", "water"]) == 1
+
+    assert "docker compose up -d" in capsys.readouterr().err
+
+
+def test_search_wiki_without_the_model_says_how_to_get_it(capsys, monkeypatch, fake_kiwix):
+    use_kiwix(monkeypatch, make_kiwix(fake_kiwix))
+
+    assert main(["search", "wiki", "water"]) == 1
+
+    assert "tokenizer" in capsys.readouterr().err
+
+
+def test_search_wiki_with_an_empty_question_explains(capsys):
+    assert main(["search", "wiki", "  "]) == 2
+
+    assert "question" in capsys.readouterr().err

@@ -58,3 +58,9 @@ group_size = 64       # passages embedded and stored together; a stop loses at m
 candidates = 30  # passages taken from each of the two searches (meaning, words) before they are fused
 top = 8          # passages that are returned
 rrf_k = 60       # the constant of the rank fusion; a larger one favours the lower ranks more
+
+[wiki]
+# Wikipedia and the other ZIM files, through kiwix-serve (ADR 0006). Starting values: the eval tunes them.
+articles_per_zim = 3  # the top articles of each ZIM that are fetched and cut into passages
+passages = 30         # the best passages that are kept, to go to the reranker
+disabled = []         # ZIM files not to search, by name with or without the date: ["zimgit-water_en"]
