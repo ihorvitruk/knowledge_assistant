@@ -92,7 +92,7 @@ We did not look inside; what we can see is the order, and it is rough. The first
 *Stop the Bleeding (Tourniquet album)*, ahead of *Emergency tourniquet*.
 
 Two consequences. The words must be the words the article uses, in the language of the ZIM, so a question in another language
-finds **nothing**: with `Як зупинити кровотечу?` as keywords, all five searches came back empty. And the order cannot be trusted, which is why we do not take the
+finds **nothing**: with that question as keywords, all five searches came back empty. And the order cannot be trusted, which is why we do not take the
 first passage of the first article: we take a few articles and rank their *passages* ourselves.
 
 8 of the 13 files have no full-text index: the five small "library" files (one or a few pages each, so `articles` is 1), and the
@@ -184,7 +184,7 @@ the reranker and the answer's first word; step 10 and the evals will say whether
 | --- | --- |
 | `How do I make river water safe to drink?` with `river water purification boiling` | Wikipedia *Water purification* (twice, two sections), Appropedia *Water supply and purification for emergencies*, MDWiki *Portable water purification*: the right articles from three ZIM files |
 | the same question, the question as the keywords | MDWiki *Raw water*, and two answers of the Outdoors Stack Exchange site on safe water sources: relevant too, but by luck of the words |
-| `Як зупинити кровотечу?` as the keywords | nothing found: no article of the 5 ZIMs matched |
+| that question as the keywords | nothing found: no article of the 5 ZIMs matched |
 | the same question with `bleeding tourniquet hemorrhage control` | Appropedia *Hemorrhage Control > Direct Pressure*, then *Internal bleeding > Stopping the bleeding* from MDWiki and from Wikipedia |
 
 Two things to notice in the table. First, the **same article from two ZIM files**: *Portable water purification* is in
@@ -233,8 +233,8 @@ The question as the keywords, in English and then in your language, and see the 
 
 ```bash
 uv run knowledge_assistant search wiki "How do I make river water safe to drink?" --top 3
-uv run knowledge_assistant search wiki "Як зупинити кровотечу?" --top 3
-uv run knowledge_assistant search wiki "Як зупинити кровотечу?" --keywords "bleeding tourniquet hemorrhage control" --top 3
+uv run knowledge_assistant search wiki "<how do I stop bleeding?, in your language>" --top 3
+uv run knowledge_assistant search wiki "<how do I stop bleeding?, in your language>" --keywords "bleeding tourniquet hemorrhage control" --top 3
 ```
 
 Ask Kiwix yourself, with no code of ours, to see the XML (the first command is the catalog of one ZIM, the second a search):

@@ -1,3 +1,4 @@
+import json
 import shutil
 from importlib.metadata import version
 from pathlib import Path
@@ -995,7 +996,7 @@ def test_search_wiki_prints_passages_with_their_article_zim_and_link(capsys, mon
     use_kiwix(monkeypatch, server)
     use_tiny_model(monkeypatch)
 
-    assert main(["search", "wiki", "boil the water in the river"]) == 0
+    assert main(["search", "wiki", "boil the water in the river", "--keywords", "boil water river"]) == 0
 
     out = capsys.readouterr().out
     assert 'question: "boil the water in the river"' in out
@@ -1021,7 +1022,7 @@ def test_search_wiki_prints_at_most_top_passages(capsys, monkeypatch, fake_kiwix
     use_kiwix(monkeypatch, make_kiwix(fake_kiwix))
     use_tiny_model(monkeypatch)
 
-    assert main(["search", "wiki", "boil the water", "--top", "2"]) == 0
+    assert main(["search", "wiki", "boil the water", "--keywords", "boil water", "--top", "2"]) == 0
 
     out = capsys.readouterr().out
     assert "2. score " in out and "3. score " not in out
@@ -1033,7 +1034,7 @@ def test_search_wiki_that_finds_nothing_says_so(capsys, monkeypatch, fake_kiwix)
     use_kiwix(monkeypatch, server)
     use_tiny_model(monkeypatch)
 
-    assert main(["search", "wiki", "xyzzy"]) == 0
+    assert main(["search", "wiki", "xyzzy", "--keywords", "xyzzy"]) == 0
 
     assert "nothing found" in capsys.readouterr().out
 
@@ -1042,7 +1043,7 @@ def test_search_wiki_without_kiwix_says_how_to_start_it(capsys, monkeypatch, fre
     use_tiny_model(monkeypatch)
     monkeypatch.setenv("KA_SERVICES__KIWIX_URL", f"http://127.0.0.1:{free_port}")
 
-    assert main(["search", "wiki", "water"]) == 1
+    assert main(["search", "wiki", "water", "--keywords", "water"]) == 1
 
     assert "docker compose up -d" in capsys.readouterr().err
 
@@ -1050,7 +1051,7 @@ def test_search_wiki_without_kiwix_says_how_to_start_it(capsys, monkeypatch, fre
 def test_search_wiki_without_the_model_says_how_to_get_it(capsys, monkeypatch, fake_kiwix):
     use_kiwix(monkeypatch, make_kiwix(fake_kiwix))
 
-    assert main(["search", "wiki", "water"]) == 1
+    assert main(["search", "wiki", "water", "--keywords", "water"]) == 1
 
     assert "tokenizer" in capsys.readouterr().err
 
@@ -1059,3 +1060,97 @@ def test_search_wiki_with_an_empty_question_explains(capsys):
     assert main(["search", "wiki", "  "]) == 2
 
     assert "question" in capsys.readouterr().err
+
+
+# --- keywords -------------------------------------------------------------------------------------
+
+
+def test_keywords_prints_the_json_the_model_made_and_the_numbers_on_stderr(capsys, monkeypatch, fake_ollama):
+    server = fake_ollama(replies=['{"keywords": ["river water purification", "boiling"]}'])
+    use_ollama(monkeypatch, server)
+
+    assert main(["keywords", "How do I make river water safe to drink?"]) == 0
+
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == {"keywords": ["river water purification", "boiling"]}
+    assert "river water purification boiling" in captured.err and "test-model" in captured.err
+    assert server.requests[0]["messages"][1]["content"] == "How do I make river water safe to drink?"
+
+
+def test_keywords_without_ollama_says_how_to_start_it(capsys, monkeypatch, free_port):
+    monkeypatch.setenv("KA_OLLAMA__BASE_URL", f"http://127.0.0.1:{free_port}/v1")
+
+    assert main(["keywords", "water"]) == 1
+
+    assert "Ollama" in capsys.readouterr().err
+
+
+def test_keywords_when_the_model_gives_none_says_so(capsys, monkeypatch, fake_ollama):
+    use_ollama(monkeypatch, fake_ollama(replies=['{"keywords": []}']))
+
+    assert main(["keywords", "water"]) == 1
+
+    assert "keywords" in capsys.readouterr().err
+
+
+def test_keywords_with_an_empty_question_explains(capsys):
+    assert main(["keywords", "  "]) == 2
+
+    assert "question" in capsys.readouterr().err
+
+
+def test_search_wiki_makes_the_keywords_from_the_question_when_none_are_given(
+    capsys, monkeypatch, fake_kiwix, fake_ollama
+):
+    server = make_kiwix(fake_kiwix)
+    ollama = fake_ollama(replies=['{"keywords": ["river", "water", "boiling"]}'])
+    use_kiwix(monkeypatch, server)
+    use_ollama(monkeypatch, ollama)
+    use_tiny_model(monkeypatch)
+
+    assert main(["search", "wiki", "How do I make river water safe?"]) == 0
+
+    out = capsys.readouterr().out
+    assert 'keywords: "river water boiling"' in out and "made by test-model" in out
+    searches = [r for r in server.requests if r.startswith("/search")]
+    assert searches and all("pattern=river+water+boiling" in r for r in searches)
+    assert len(ollama.requests) == 1
+
+
+def test_search_wiki_with_keywords_does_not_ask_the_model(capsys, monkeypatch, fake_kiwix, fake_ollama):
+    ollama = fake_ollama(replies=['{"keywords": ["never used"]}'])
+    use_kiwix(monkeypatch, make_kiwix(fake_kiwix))
+    use_ollama(monkeypatch, ollama)
+    use_tiny_model(monkeypatch)
+
+    assert main(["search", "wiki", "boil the water", "--keywords", "boil water"]) == 0
+
+    assert ollama.requests == [] and "typed by you" in capsys.readouterr().out
+
+
+def test_search_wiki_without_ollama_searches_with_the_question_and_says_so(
+    capsys, monkeypatch, fake_kiwix, free_port
+):
+    server = make_kiwix(fake_kiwix)
+    use_kiwix(monkeypatch, server)
+    use_tiny_model(monkeypatch)
+    monkeypatch.setenv("KA_OLLAMA__BASE_URL", f"http://127.0.0.1:{free_port}/v1")
+
+    assert main(["search", "wiki", "boil the water"]) == 0
+
+    captured = capsys.readouterr()
+    assert "Ollama" in captured.err and "the question itself" in captured.out
+    assert any("pattern=boil+the+water" in r for r in server.requests)
+
+
+def test_search_wiki_when_the_model_gives_no_keywords_searches_with_the_question(
+    capsys, monkeypatch, fake_kiwix, fake_ollama
+):
+    server = make_kiwix(fake_kiwix)
+    use_kiwix(monkeypatch, server)
+    use_ollama(monkeypatch, fake_ollama(replies=['{"keywords": []}']))
+    use_tiny_model(monkeypatch)
+
+    assert main(["search", "wiki", "boil the water"]) == 0
+
+    assert "the question itself" in capsys.readouterr().out

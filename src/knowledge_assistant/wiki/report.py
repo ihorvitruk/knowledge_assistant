@@ -56,15 +56,13 @@ def zim_lines(zims: list[Zim], zim_dir: Path, disabled: list[str]) -> list[str]:
     return lines
 
 
-def header(question: str, keywords: str, found: WikiSearch, articles_per_zim: int) -> list[str]:
-    lines = [f'question: "{question}"']
-    if keywords != question:
-        lines.append(f'keywords: "{keywords}"')
-    lines.append(
+def header(question: str, keywords: str, note: str, found: WikiSearch, articles_per_zim: int) -> list[str]:
+    return [
+        f'question: "{question}"',
+        f'keywords: "{keywords}"  ({note})',
         f"searched {found.zims_searched} ZIM files (top {articles_per_zim} articles each): "
-        f"{found.articles} articles read, {found.passages:,} passages scored by meaning"
-    )
-    return lines
+        f"{found.articles} articles read, {found.passages:,} passages scored by meaning",
+    ]
 
 
 def result_lines(number: int, result: WikiResult, full: bool) -> list[str]:

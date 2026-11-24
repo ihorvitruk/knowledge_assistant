@@ -1,6 +1,7 @@
 """The `knowledge_assistant` command-line tool. Later steps add their subcommands here."""
 
 import argparse
+import json
 import sys
 import time
 from collections.abc import Iterator, Sequence
@@ -32,6 +33,7 @@ from knowledge_assistant.index import make_plan
 from knowledge_assistant.index import report as index_report
 from knowledge_assistant.passages import TokenizerMissing, load_token_counter, make_passages, tokenizer_path
 from knowledge_assistant.passages import report as passages_report
+from knowledge_assistant.keywords import KeywordsError, make_keywords
 from knowledge_assistant.wiki import Kiwix, KiwixError, search_wiki
 from knowledge_assistant.wiki import report as wiki_report
 from knowledge_assistant.search import report as search_report
@@ -94,6 +96,8 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="N",
         help="instead, embed N passages from the library and report speed and memory",
     )
+    keywords = commands.add_parser("keywords", help="turn a question in any language into English search keywords")
+    keywords.add_argument("question", help="the question, in any language")
     commands.add_parser("zims", help="list the ZIM files (Wikipedia and others) and which are searched")
     search = commands.add_parser("search", help="find the passages that answer a question")
     sources = search.add_subparsers(dest="source", metavar="source", required=True)
@@ -113,8 +117,7 @@ def build_parser() -> argparse.ArgumentParser:
     search_wiki_parser.add_argument("question", help="the question, in any language")
     search_wiki_parser.add_argument(
         "--keywords",
-        help="the words for the full-text search, in English (the question itself if left out; "
-        "a later step makes the keywords from the question)",
+        help="the words for the full-text search, in English (if left out, the model makes them from the question)",
     )
     search_wiki_parser.add_argument(
         "--top", type=int, metavar="N", default=8, help="how many passages to print (the best of up to 30 kept)"
@@ -475,6 +478,33 @@ def index_books() -> int:
     return EXIT_OK
 
 
+def _keywords_from_model(settings: Settings, question: str):
+    """The keywords the model makes from the question, and the seconds it took."""
+    started = time.perf_counter()
+    found = make_keywords(question, lambda system, user: chat_json(settings, system, user))
+    return found, time.perf_counter() - started
+
+
+def make_search_keywords(question: str) -> int:
+    settings = read_settings()
+    if settings is None:
+        return EXIT_USAGE
+    if not question.strip():
+        print("knowledge_assistant: the question is empty", file=sys.stderr)
+        return EXIT_USAGE
+    try:
+        found, seconds = _keywords_from_model(settings, question)
+    except (LLMError, KeywordsError) as error:
+        print(f"knowledge_assistant: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    print(json.dumps({"keywords": list(found.words)}, ensure_ascii=False))
+    print(
+        f"search words: {found.query}\nmodel: {settings.ollama.answer_model}, {seconds:.1f} s",
+        file=sys.stderr,
+    )
+    return EXIT_OK
+
+
 def list_zims() -> int:
     settings = read_settings()
     if settings is None:
@@ -529,7 +559,15 @@ def find_in_wiki(question: str, keywords: str | None, top: int, full: bool) -> i
         finally:
             embedding_time += time.perf_counter() - started
 
-    keywords = (keywords or question).strip()
+    if keywords and keywords.strip():
+        keywords, note = keywords.strip(), "typed by you"
+    else:
+        try:
+            made, seconds = _keywords_from_model(settings, question)
+            keywords, note = made.query, f"made by {settings.ollama.answer_model} in {seconds:.1f} s"
+        except (LLMError, KeywordsError) as error:
+            print(f"knowledge_assistant: {error}; searching with the question itself", file=sys.stderr)
+            keywords, note = question.strip(), "the question itself, since the model gave none"
     started = time.perf_counter()
     try:
         found = search_wiki(kiwix, kiwix.zims(), question, keywords, timed_embed, count_tokens, settings)
@@ -538,7 +576,7 @@ def find_in_wiki(question: str, keywords: str | None, top: int, full: bool) -> i
         return EXIT_FAILED
     kiwix_time = time.perf_counter() - started - embedding_time
 
-    for line in wiki_report.header(question.strip(), keywords, found, settings.wiki.articles_per_zim):
+    for line in wiki_report.header(question.strip(), keywords, note, found, settings.wiki.articles_per_zim):
         print(line)
     if not found.results:
         print("\nnothing found: no article of the searched ZIM files matched the keywords")
@@ -752,6 +790,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return check_setup()
     if args.command == "catalog":
         return show_catalog(args.fill)
+    if args.command == "keywords":
+        return make_search_keywords(args.question)
     if args.command == "zims":
         return list_zims()
     if args.command == "search" and args.source == "wiki":

@@ -180,9 +180,9 @@ user would feel is the start of the process, which the API of step 17 does not p
 | `MARCH algorithm` | ATP p. 21-22: meaning #1, words #3. Then two ATP passages that the words put 1st and 2nd and the meaning 7th and 6th: they would have been outside the top 3 by meaning alone |
 | `How do I make river water safe to drink?` | ATP pp. 66-67 (meaning #2, words #1), SAS pp. 384-385 (meaning #1, words #4), ATP pp. 68-69: the two searches agree on the topic |
 | `Betts` (a surname) | the "About the Authors" page of Anatomy and Physiology: first in both lists |
-| `Як зупинити кровотечу?` (a question in Ukrainian) | first: SAS pp. 408-409 on stopping blood flow, meaning #1, words `-`. Second: a form from the Ship Captain's Guide (`3.2 how did the illness begin...`), words #1, meaning `-` |
+| a question about stopping bleeding, in another language | first: SAS pp. 408-409 on stopping blood flow, meaning #1, words `-`. Second: a form from the Ship Captain's Guide (`3.2 how did the illness begin...`), words #1, meaning `-` |
 
-The last row is the important one. In the books, which are in English, the question in Ukrainian shares no real word with the
+The last row is the important one. In the books, which are in English, the question in another language shares no real word with the
 text, and the word search returns only passages that happen to share a word piece, (we did not check which):
 a form, a passage on Pluto. They are not relevant. In the fused list, a passage that is first in only one list scores the same as another
 that is first in the other, so the noise of the word search stands next to the real result. In the first four results of this
@@ -234,9 +234,9 @@ uv run knowledge_assistant search books "Betts"
 A question in your own language. Compare the three modes and look at which results are real:
 
 ```bash
-uv run knowledge_assistant search books "Як зупинити кровотечу?"
-uv run knowledge_assistant search books "Як зупинити кровотечу?" --mode dense
-uv run knowledge_assistant search books "Як зупинити кровотечу?" --mode sparse
+uv run knowledge_assistant search books "<how do I stop bleeding?, in your language>"
+uv run knowledge_assistant search books "<how do I stop bleeding?, in your language>" --mode dense
+uv run knowledge_assistant search books "<how do I stop bleeding?, in your language>" --mode sparse
 ```
 
 Read the whole text of the first result, and check the page in the citation in the PDF:

@@ -196,13 +196,13 @@ run says so, goes on with the titles it has (a file name for a book that has not
 | Qdrant storage | 128 MB in the Docker volume |
 | Vector in a point | dense 1,024 floats (4 KB), plus about 140 sparse entries (65 to 240 in a sample of 200) |
 
-A first look at the vectors that were stored, with a question in English and one in Ukrainian against books in English,
+A first look at the vectors that were stored, with a question in English and one in another language against books in English,
 by the meaning vector alone (search proper comes in step 7):
 
 | Question | Best passage |
 | --- | --- |
 | how do I make water safe to drink? | ATP 3-50.21 Survival, pages 68-69: "Charcoal from a fire can also be used to improve water..." |
-| Як зупинити кровотечу? | SAS Survival Handbook, pages 408-409: "Immediate steps must be taken to stop the flow of blood..." |
+| a question about stopping bleeding, in another language | SAS Survival Handbook, pages 408-409: "Immediate steps must be taken to stop the flow of blood..." |
 
 ## What this does not do
 
