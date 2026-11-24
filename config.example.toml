@@ -47,3 +47,8 @@ embedding = "bge-m3"
 device = "auto"   # "auto" uses the Apple GPU when there is one; "cpu" forces the processor
 batch_size = 16    # texts embedded together
 max_length = 1024  # tokens; a longer text is cut (bge-m3 allows 8192)
+
+[index]
+# The book index in Qdrant (ADR 0004).
+collection = "books"  # the Qdrant collection that holds the passages of the books
+group_size = 64       # passages embedded and stored together; a stop loses at most one group

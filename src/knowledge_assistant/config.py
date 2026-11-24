@@ -60,6 +60,13 @@ class ModelsSettings(Section):
     max_length: int = Field(1024, gt=0)  # tokens; a longer text is cut (bge-m3 allows 8192)
 
 
+class IndexSettings(Section):
+    """The book index in Qdrant (ADR 0004)."""
+
+    collection: str = "books"  # the Qdrant collection that holds the passages of the books
+    group_size: int = Field(64, gt=0)  # passages embedded and stored together; a stop loses at most one group
+
+
 class ServicesSettings(Section):
     """Where the services from docker-compose.yml listen.
 
@@ -97,6 +104,7 @@ class Settings(BaseSettings):
     ollama: OllamaSettings = Field(default_factory=OllamaSettings)
     passages: PassageSettings = Field(default_factory=PassageSettings)
     models: ModelsSettings = Field(default_factory=ModelsSettings)
+    index: IndexSettings = Field(default_factory=IndexSettings)
     services: ServicesSettings = Field(default_factory=ServicesSettings)
 
     @classmethod

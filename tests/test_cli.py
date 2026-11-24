@@ -257,11 +257,11 @@ def test_books_uses_the_folder_from_the_settings(capsys):
     assert "a.txt" in capsys.readouterr().out
 
 
-def test_books_without_dry_run_explains_that_indexing_comes_later(capsys):
+def test_books_without_dry_run_points_to_the_index_command(capsys):
     assert main(["books"]) == 2
 
     err = capsys.readouterr().err
-    assert "--dry-run" in err and "step 6" in err
+    assert "--dry-run" in err and "index" in err
 
 
 # --- passages ----------------------------------------------------------------
@@ -639,3 +639,163 @@ def test_commands_that_do_not_need_the_model_do_not_load_pytorch():
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
 
     assert result.stdout.strip() == "False"
+
+
+# --- index ---------------------------------------------------------------------------------
+
+
+def use_qdrant(monkeypatch, server) -> None:
+    monkeypatch.setenv("KA_SERVICES__QDRANT_URL", server.url)
+
+
+def make_index_library(monkeypatch) -> None:
+    """Two text books that print their titles, small passages, and a tiny model."""
+    books = Path("library/books")
+    books.mkdir(parents=True)
+    (books / "water.txt").write_text("Water Handbook\nby Jane Author\n\n" + sentences(40))
+    (books / "fire.txt").write_text("Fire Handbook\nby Jane Author\n\n" + sentences(40))
+    monkeypatch.setenv("KA_PASSAGES__TARGET_TOKENS", "60")
+    monkeypatch.setenv("KA_PASSAGES__OVERLAP_TOKENS", "10")
+    monkeypatch.setenv("KA_PASSAGES__MIN_TOKENS", "10")
+    use_tiny_model(monkeypatch)
+
+
+# the books are asked about in the order of their names: fire.txt, then water.txt
+TITLES = ['{"title": "Fire Handbook", "author": "Jane Author"}', '{"title": "Water Handbook", "author": "Jane Author"}']
+
+
+def test_index_fills_titles_embeds_the_passages_and_reports(capsys, monkeypatch, fake_ollama, fake_qdrant):
+    make_index_library(monkeypatch)
+    ollama, qdrant = fake_ollama(replies=TITLES), fake_qdrant()
+    use_ollama(monkeypatch, ollama)
+    use_qdrant(monkeypatch, qdrant)
+
+    assert main(["index"]) == 0
+
+    out = capsys.readouterr().out
+    assert "[1/2] new" in out and "fire.txt" in out and "water.txt" in out
+    assert "2 books: 2 new, 0 changed, 0 unchanged, 0 removed, 0 skipped" in out
+    points = list(qdrant.points().values())
+    assert {p["payload"]["title"] for p in points} == {"Fire Handbook", "Water Handbook"}
+    assert {p["payload"]["author"] for p in points} == {"Jane Author"}
+    assert len(points[0]["vector"]["dense"]) == 16  # the size of the tiny model
+
+
+def test_a_second_index_run_changes_nothing_and_does_not_load_the_model(capsys, monkeypatch, fake_ollama, fake_qdrant):
+    import shutil
+
+    make_index_library(monkeypatch)
+    ollama, qdrant = fake_ollama(replies=TITLES), fake_qdrant()
+    use_ollama(monkeypatch, ollama)
+    use_qdrant(monkeypatch, qdrant)
+    main(["index"])
+    capsys.readouterr()
+    before, asked = dict(qdrant.points()), len(ollama.requests)
+    shutil.rmtree("models")  # if the second run needed the model, it would fail
+
+    assert main(["index"]) == 0
+
+    out = capsys.readouterr().out
+    assert "0 new, 0 changed, 2 unchanged" in out and "nothing changed" in out
+    assert qdrant.points() == before and len(ollama.requests) == asked
+
+
+def test_a_book_added_later_is_the_only_one_indexed(capsys, monkeypatch, fake_ollama, fake_qdrant):
+    make_index_library(monkeypatch)
+    ollama, qdrant = fake_ollama(replies=TITLES + ['{"title": "Snow Handbook", "author": "Jane Author"}']), fake_qdrant()
+    use_ollama(monkeypatch, ollama)
+    use_qdrant(monkeypatch, qdrant)
+    main(["index"])
+    capsys.readouterr()
+    Path("library/books/snow.txt").write_text("Snow Handbook\nby Jane Author\n\n" + sentences(20))
+
+    assert main(["index"]) == 0
+
+    out = capsys.readouterr().out
+    assert "1 new, 0 changed, 2 unchanged" in out and "[1/1] new" in out and "snow.txt" in out
+
+
+def test_a_deleted_book_is_removed_from_the_index(capsys, monkeypatch, fake_ollama, fake_qdrant):
+    make_index_library(monkeypatch)
+    ollama, qdrant = fake_ollama(replies=TITLES), fake_qdrant()
+    use_ollama(monkeypatch, ollama)
+    use_qdrant(monkeypatch, qdrant)
+    main(["index"])
+    capsys.readouterr()
+    Path("library/books/fire.txt").unlink()
+
+    assert main(["index"]) == 0
+
+    out = capsys.readouterr().out
+    assert "removed  fire.txt" in out and "1 removed" in out
+    assert {p["payload"]["book"] for p in qdrant.points().values()} == {"water.txt"}
+
+
+def test_a_title_written_in_the_catalog_re_indexes_that_book(capsys, monkeypatch, fake_ollama, fake_qdrant):
+    make_index_library(monkeypatch)
+    ollama, qdrant = fake_ollama(replies=TITLES), fake_qdrant()
+    use_ollama(monkeypatch, ollama)
+    use_qdrant(monkeypatch, qdrant)
+    main(["index"])
+    capsys.readouterr()
+    Path("library/catalog.toml").write_text('["water.txt"]\ntitle = "The Water Book"\nauthor = "J. Author"\n')
+
+    assert main(["index"]) == 0
+
+    out = capsys.readouterr().out
+    assert "0 new, 1 changed, 1 unchanged" in out
+    titles = {p["payload"]["book"]: p["payload"]["title"] for p in qdrant.points().values()}
+    assert titles == {"water.txt": "The Water Book", "fire.txt": "Fire Handbook"}
+
+
+def test_index_without_ollama_still_indexes_with_the_titles_there_are(capsys, monkeypatch, free_port, fake_qdrant):
+    make_index_library(monkeypatch)
+    qdrant = fake_qdrant()
+    monkeypatch.setenv("KA_OLLAMA__BASE_URL", f"http://127.0.0.1:{free_port}/v1")
+    use_qdrant(monkeypatch, qdrant)
+
+    assert main(["index"]) == 0
+
+    captured = capsys.readouterr()
+    assert "Ollama" in captured.err and "later run" in captured.err
+    assert {p["payload"]["title"] for p in qdrant.points().values()} == {"fire", "water"}
+
+
+def test_index_without_qdrant_says_how_to_start_it(capsys, monkeypatch, free_port):
+    make_index_library(monkeypatch)
+    monkeypatch.setenv("KA_SERVICES__QDRANT_URL", f"http://127.0.0.1:{free_port}")
+
+    assert main(["index"]) == 1
+
+    assert "docker compose up -d" in capsys.readouterr().err
+
+
+def test_index_without_the_model_says_how_to_get_it(capsys, monkeypatch, fake_ollama, fake_qdrant):
+    import shutil
+
+    make_index_library(monkeypatch)
+    shutil.rmtree("models")
+    use_ollama(monkeypatch, fake_ollama(replies=TITLES))
+    use_qdrant(monkeypatch, fake_qdrant())
+
+    assert main(["index"]) == 1
+
+    assert "tokenizer" in capsys.readouterr().err
+
+
+def test_index_lists_the_files_it_could_not_read_and_goes_on(capsys, monkeypatch, fake_ollama, fake_qdrant):
+    make_index_library(monkeypatch)
+    Path("library/books/broken.pdf").write_bytes(b"not a pdf")
+    use_ollama(monkeypatch, fake_ollama(replies=TITLES))
+    use_qdrant(monkeypatch, fake_qdrant())
+
+    assert main(["index"]) == 0
+
+    out = capsys.readouterr().out
+    assert "SKIP" in out and "broken.pdf" in out and "1 skipped" in out
+
+
+def test_index_in_a_missing_folder_fails_with_the_folder_name(capsys):
+    assert main(["index"]) == 1
+
+    assert "library/books" in capsys.readouterr().err

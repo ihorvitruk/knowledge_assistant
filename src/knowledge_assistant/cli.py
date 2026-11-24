@@ -26,6 +26,10 @@ from knowledge_assistant.books.titles import pending as pending_titles
 from knowledge_assistant.books import report as books_report
 from knowledge_assistant.checks import run_checks
 from knowledge_assistant.config import CONFIG_FILE, Settings, load_settings
+from knowledge_assistant.index import Qdrant, QdrantError, Result
+from knowledge_assistant.index import apply as apply_plan
+from knowledge_assistant.index import make_plan
+from knowledge_assistant.index import report as index_report
 from knowledge_assistant.passages import TokenizerMissing, load_token_counter, make_passages, tokenizer_path
 from knowledge_assistant.passages import report as passages_report
 from knowledge_assistant.llm import LLMError, chat_json, format_stats, loaded_model_info, stream_chat
@@ -56,6 +60,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--fill",
         action="store_true",
         help="let the local model read the title pages of books that lack a title or an author",
+    )
+    commands.add_parser(
+        "index",
+        help="put the books into the search index; a second run does only what changed",
     )
     books = commands.add_parser("books", help="read the books in the library")
     books.add_argument(
@@ -238,7 +246,8 @@ def list_books(dry_run: bool) -> int:
         return EXIT_USAGE
     if not dry_run:
         print(
-            "knowledge_assistant: indexing the books is built in step 6; for now use --dry-run",
+            "knowledge_assistant: books only reads the library, so give it --dry-run; "
+            "to put the books into the search index run: knowledge_assistant index",
             file=sys.stderr,
         )
         return EXIT_USAGE
@@ -331,6 +340,107 @@ def cut_passages(path: Path | None, show: int) -> int:
         position = len(all_passages) * (2 * number + 1) // (2 * min(show, len(all_passages)))
         for line in passages_report.sample_lines(position, len(all_passages), all_passages[position]):
             print(line)
+    return EXIT_OK
+
+
+def index_books() -> int:
+    settings = read_settings()
+    if settings is None:
+        return EXIT_USAGE
+    catalog = read_catalog(settings)
+    if catalog is None:
+        return EXIT_FAILED
+
+    started = time.perf_counter()
+    root = settings.library.books_dir
+    try:
+        results = list(read_library(root, catalog))
+    except LibraryError as error:
+        print(f"knowledge_assistant: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    books = [item for item in results if isinstance(item, Book)]
+    skipped = [item for item in results if isinstance(item, SkippedFile)]
+    for item in skipped:
+        for line in books_report.skipped_lines(root, item):
+            print(line)
+
+    qdrant = Qdrant(settings.services.qdrant_url, settings.index.collection)
+    try:
+        state = qdrant.state()  # fail fast, before the slow parts
+    except QdrantError as error:
+        print(f"knowledge_assistant: {error}", file=sys.stderr)
+        return EXIT_FAILED
+
+    if pending_titles(books, root, catalog):
+        if not _fill_titles(settings, catalog, books, root):
+            print(
+                "knowledge_assistant: going on with the titles there are; "
+                "the rest are filled in by a later run, and those books are indexed again then",
+                file=sys.stderr,
+            )
+        books = [catalog.apply(book, root) for book in books]  # with what was just found
+
+    plan = make_plan(books, root, state, settings)
+    result = Result()
+    if plan.todo or plan.removed:
+        embed = None
+        count_tokens = None
+        if plan.todo:
+            from knowledge_assistant.embeddings import Embedder, EmbedderMissing
+
+            try:
+                count_tokens = load_token_counter(
+                    tokenizer_path(settings.models.dir, settings.models.embedding)
+                )
+                models = settings.models
+                folder = models.dir / models.embedding
+                loading = time.perf_counter()
+                embedder = Embedder.load(
+                    folder, device=models.device, batch_size=models.batch_size, max_length=models.max_length
+                )
+                embed = embedder.embed
+                print(
+                    f"model: {folder} on {embedder.device}, loaded in {time.perf_counter() - loading:.1f} s"
+                )
+            except (TokenizerMissing, EmbedderMissing) as error:
+                print(f"knowledge_assistant: {error}", file=sys.stderr)
+                return EXIT_FAILED
+        for name in plan.removed:
+            print(index_report.removed_line(name))
+        try:
+            result = apply_plan(
+                plan,
+                root,
+                qdrant,
+                embed,
+                count_tokens,
+                settings,
+                group_size=settings.index.group_size,
+                on_start=lambda n, total, item: print(index_report.start_line(n, total, item), flush=True),
+                on_book=lambda n, total, item, passages, seconds: print(
+                    index_report.done_line(n, total, item, passages, seconds), flush=True
+                ),
+            )
+        except QdrantError as error:
+            print(f"knowledge_assistant: {error}", file=sys.stderr)
+            return EXIT_FAILED
+        except KeyboardInterrupt:
+            print(
+                "\nstopped. The index is usable as it is; run the command again to finish the rest.",
+                file=sys.stderr,
+            )
+            return 130
+
+    try:
+        in_index = qdrant.count()
+    except QdrantError as error:
+        print(f"knowledge_assistant: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    print()
+    for line in index_report.summary_lines(
+        plan, result, len(skipped), in_index, time.perf_counter() - started
+    ):
+        print(line)
     return EXIT_OK
 
 
@@ -470,6 +580,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return check_setup()
     if args.command == "catalog":
         return show_catalog(args.fill)
+    if args.command == "index":
+        return index_books()
     if args.command == "books":
         return list_books(args.dry_run)
     if args.command == "passages":

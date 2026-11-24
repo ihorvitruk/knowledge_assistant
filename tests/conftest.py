@@ -192,3 +192,123 @@ def fake_ollama():
     for server in servers:
         server.shutdown()
         server.server_close()
+
+
+@dataclass
+class FakeQdrant:
+    """A fake Qdrant that keeps its collections in memory. It knows only the calls the code makes."""
+
+    url: str
+    collections: dict[str, dict] = field(default_factory=dict)  # name -> {"config": ..., "points": {id: point}}
+    requests: list[tuple[str, str, dict]] = field(default_factory=list)  # (method, path, JSON body)
+    broken: str = ""  # when set, every call fails with this message
+
+    def points(self, collection: str = "books") -> dict[str, dict]:
+        return self.collections[collection]["points"]
+
+
+def _matches(point: dict, condition: dict) -> bool:
+    return point["payload"].get(condition["key"]) == condition["match"]["value"]
+
+
+def _passes(point: dict, filter_: dict | None) -> bool:
+    if not filter_:
+        return True
+    return all(_matches(point, c) for c in filter_.get("must", [])) and not any(
+        _matches(point, c) for c in filter_.get("must_not", [])
+    )
+
+
+@pytest.fixture
+def fake_qdrant():
+    """Start a fake Qdrant: `server = fake_qdrant()`, then `server.url`, `server.points()`, `server.requests`."""
+    servers: list[ThreadingHTTPServer] = []
+
+    def start() -> FakeQdrant:
+        fake = FakeQdrant(url="")
+
+        class Handler(BaseHTTPRequestHandler):
+            def _send(self, status: int, body: dict) -> None:
+                data = json.dumps(body).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def _handle(self, method: str) -> None:
+                length = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(length)) if length else {}
+                path = self.path.split("?")[0]
+                fake.requests.append((method, path, body))
+                if fake.broken:
+                    self._send(500, {"status": {"error": fake.broken}})
+                    return
+                parts = path.strip("/").split("/")  # ["collections", name, ...]
+                if parts[0] != "collections" or len(parts) < 2:
+                    self._send(404, {"status": {"error": "not found"}})
+                    return
+                name, rest = parts[1], parts[2:]
+                collection = fake.collections.get(name)
+                if rest == [] and method == "PUT":
+                    fake.collections[name] = {"config": body, "points": {}}
+                    self._send(200, {"result": True})
+                    return
+                if collection is None:
+                    self._send(404, {"status": {"error": f"Collection `{name}` doesn't exist!"}})
+                    return
+                if rest == [] and method == "GET":
+                    vectors = collection["config"]["vectors"]
+                    self._send(200, {"result": {"config": {"params": {"vectors": vectors}}}})
+                elif rest == ["index"] and method == "PUT":
+                    self._send(200, {"result": {"status": "acknowledged"}})
+                elif rest == ["points"] and method == "PUT":
+                    for point in body["points"]:
+                        collection["points"][point["id"]] = point
+                    self._send(200, {"result": {"status": "completed"}})
+                elif rest == ["points", "delete"]:
+                    for key in [k for k, p in collection["points"].items() if _passes(p, body.get("filter"))]:
+                        del collection["points"][key]
+                    self._send(200, {"result": {"status": "completed"}})
+                elif rest == ["points", "count"]:
+                    count = sum(_passes(p, body.get("filter")) for p in collection["points"].values())
+                    self._send(200, {"result": {"count": count}})
+                elif rest == ["points", "scroll"]:
+                    ids = sorted(collection["points"])
+                    start = ids.index(body["offset"]) if body.get("offset") else 0
+                    limit = body.get("limit", 10)
+                    page, following = ids[start : start + limit], ids[start + limit : start + limit + 1]
+                    wanted = body.get("with_payload")
+                    result = []
+                    for key in page:
+                        payload = collection["points"][key]["payload"]
+                        if isinstance(wanted, list):
+                            payload = {k: v for k, v in payload.items() if k in wanted}
+                        result.append({"id": key, "payload": payload})
+                    self._send(200, {"result": {"points": result, "next_page_offset": following[0] if following else None}})
+                else:
+                    self._send(404, {"status": {"error": "not found"}})
+
+            def do_GET(self):
+                self._handle("GET")
+
+            def do_PUT(self):
+                self._handle("PUT")
+
+            def do_POST(self):
+                self._handle("POST")
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
+        servers.append(server)
+        fake.url = f"http://127.0.0.1:{server.server_port}"
+        return fake
+
+    yield start
+
+    for server in servers:
+        server.shutdown()
+        server.server_close()
