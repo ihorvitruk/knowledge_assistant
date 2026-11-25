@@ -4,20 +4,32 @@ For a new session: read this file after `CLAUDE.md`. It holds what a session nee
 lessons or the ADRs: the state, the way of working, how to set up a machine, and what earlier steps found that later
 steps must use. Keep it current: at the end of every step, update the status and the findings (see "At the end of a step").
 
-Last updated: 2026-11-24, after step 9 (commit `b88f252`).
+Last updated: 2026-11-24, after step 10 (not yet committed when this was written; the commit is `Step 10: ...`).
 
 ## Where we are
 
-- Steps 0 to 9 and 5.1 are done and committed. **The next step is 10: "Rerank both sources"** (plan table in
-  `docs/plan/README.md`; ADR 0005). The answer path is steps 0 to 11; after step 11 the assistant answers and the evals start.
-- 413 tests pass (`uv run pytest -q`, from the project root).
+- Steps 0 to 10 and 5.1 are done. **The next step is 11: "Answer with sources"** (plan table in
+  `docs/plan/README.md`; stories 3.1 to 3.5; ADR 0007). The answer path is steps 0 to 11; after step 11 the assistant answers and the evals start.
+- 458 tests pass (`uv run pytest -q`, from the project root).
 - What works now, as commands (`uv run knowledge_assistant <command>`): `config`, `check`, `catalog [--fill]`, `books --dry-run`,
-  `passages`, `embed`, `index`, `search books "..."`, `zims`, `keywords "..."`, `search wiki "..."`, `ask --no-search "..."`.
-  There is no `search "..."` over both sources and no answer with sources yet: that is steps 10 and 11.
+  `passages`, `embed`, `index`, `search "..."` (books and Wikipedia ranked together by the reranker), `search books "..."`, `zims`, `keywords "..."`, `search wiki "..."`,
+  `ask --no-search "..."`. There is no answer with sources yet: that is step 11.
 - Lessons for each step are in `docs/lessons/` (`NN-name.md` in English, `NN-name.uk.md` in Ukrainian). The latest are the best
-  description of how the code works: 06 (index), 07 (hybrid book search), 08 (Wikipedia search), 09 (keywords).
+  description of how the code works: 06 (index), 07 (hybrid book search), 08 (Wikipedia search), 09 (keywords), 10 (the reranker and the combined search).
 - The plan, the product, the architecture and the brief are also Claude Docs (links in `CLAUDE.md`). Every step's status is `done` in
-  both the repository plan and the Claude Docs plan up to step 9.
+  both the repository plan and the Claude Docs plan up to step 10 (the Claude Docs row of step 10 is set in the same session as the commit).
+
+## Starting a step in a fresh session (the default)
+
+Everything a step needs is in the repository, so **each step should start in a new session** (a smaller context is cheaper and faster than a long
+one, and a fresh session is cleaner than a compacted summary). Procedure for the first message of a step:
+
+1. Read `CLAUDE.md`, this file, the plan row of the step, the ADRs and stories the row names, and the lesson of the previous step (it describes the code the step builds on).
+2. Check the model (Sonnet for a step) and that the services are up (`colima start`, `docker compose up -d`, `uv run knowledge_assistant check`; Ollama must run).
+3. Make the task list, explain the design briefly, and go: tests first, code, real run, both lessons, summary, wait for Ihor to say to commit.
+4. When a step is committed, tell Ihor that the next step can start in a new session, and which step it is.
+
+Because a new session knows only what is written, anything learned in a step that the next ones need goes into "What earlier steps found" below before the commit.
 
 ## How to work with Ihor on this project
 
@@ -47,7 +59,7 @@ Last updated: 2026-11-24, after step 9 (commit `b88f252`).
 ## Setting up a machine
 
 Not in Git (copy or download): `library/books/` (21 PDFs, 1.1 GB), `library/zim/` (13 ZIM files, 60.7 GB), `library/catalog.toml` (hand-written titles and authors
-of those 21 books), `models/bge-m3/` (the embedding model), `config.toml` (optional). The Qdrant index is rebuilt by `index` (about 5 minutes).
+of those 21 books), `models/bge-m3/` (the embedding model), `models/bge-reranker-v2-m3/` (the reranker, 2.3 GB), `config.toml` (optional). The Qdrant index is rebuilt by `index` (about 5 minutes).
 `library/catalog.auto.json` is a cache that rebuilds itself.
 
 1. Install uv, a Docker runtime with compose (on the first laptop: Colima, started with `colima start --cpu 4 --memory 8`, not Docker Desktop), and Ollama.
@@ -55,25 +67,26 @@ of those 21 books), `models/bge-m3/` (the embedding model), `config.toml` (optio
 2. `uv sync`. Then `ollama pull qwen3.8:27b` (the answer model, ADR 0003; it is 18 GB, runs on the `mlx` engine).
 3. Put the books and the ZIM files in `library/books/` and `library/zim/`, and the catalog in `library/catalog.toml` (or skip it: `catalog --fill` finds titles
    with the model, less exactly).
-4. Download the embedding model files into `models/bge-m3/` (`tokenizer.json` in lesson 4, the rest with the checksum check in lesson 5).
+4. Download the embedding model files into `models/bge-m3/` (`tokenizer.json` in lesson 4, the rest with the checksum check in lesson 5), and the reranker files into `models/bge-reranker-v2-m3/` (lesson 10, Check).
 5. `docker compose up -d`, then `uv run knowledge_assistant check` (three `ok` lines).
 6. `uv run knowledge_assistant index` (the first run embeds 10,917 passages), then `uv run knowledge_assistant search books "boil water"`.
 7. `uv run pytest -q` needs none of this: the tests use fakes (see below).
 
 The memory budget in the architecture document assumes 48 GB of unified memory. A machine with less may need a smaller model or a lower context.
-Do not invent facts about the new machine: ask Ihor.
+Ihor has a second laptop with 16 GB; the 18 GB answer model does not fit there, so he works on the first one for now. Do not invent facts about a machine: ask Ihor.
 
 ## How the code is laid out
 
 `src/knowledge_assistant/`: `config.py` (typed settings; env `KA_SECTION__NAME` over `config.toml` over defaults), `cli.py` (argparse, one function per command), `llm.py` (Ollama
 through the OpenAI client; `stream_chat`, `chat_json`), `checks.py` (the three service checks), `books/` (readers for PDF, EPUB, DOCX, TXT; the catalog and the
 automatic titles), `passages/` (sentence splitter, token counter, chunker), `embeddings/` (our own XLM-RoBERTa bge-m3 on the GPU: dense and sparse vectors), `index/` (Qdrant client over plain HTTP,
-the sync of the index by a key per book), `search/` (hybrid search of the books), `wiki/` (Kiwix client, articles into passages, Wikipedia search), `keywords.py` (question into English keywords).
-Each package has a `report.py` with the lines its command prints. Settings sections: `library`, `ollama`, `services`, `passages`, `models`, `index`, `search`, `wiki`.
+the sync of the index by a key per book), `search/` (hybrid search of the books; `combined.py` joins the two sources and the reranker), `rerank/` (our own bge-reranker-v2-m3 on the GPU), `wiki/` (Kiwix client, articles into passages, Wikipedia search), `keywords.py` (question into English keywords).
+Each package has a `report.py` with the lines its command prints. Settings sections: `library`, `ollama`, `services`, `passages`, `models` (also the reranker), `index`, `search`, `wiki`.
 
 Data flow today: books are read, cut into passages, embedded (dense 1,024 numbers + sparse word weights) and stored in Qdrant (collection `books`, one point per passage, payload with
 the citation details). A question is embedded and searched by meaning and by words in one Qdrant query, fused by rank (RRF). For Wikipedia: the question is turned
-into English keywords by the model, Kiwix's full-text search of each ZIM gives the top 3 articles, they are cut into passages, embedded at question time and ranked by meaning.
+into English keywords by the model, Kiwix's full-text search of each ZIM gives the top 3 articles, they are cut into passages (copies across ZIM files removed, at most 20 per article and 150 in all), embedded at question time and the best 30 kept by meaning.
+Then `search/combined.py` takes the books' 30 and Wikipedia's 30, removes identical text, scores all of them with the reranker, and returns the top 8 without passages that repeat the end of a better one.
 
 Tests: `tests/conftest.py` has fakes that the tests use instead of real services (`fake_ollama`, `fake_qdrant` with the query API, `fake_kiwix`); `tests/builders.py` builds small books and a tiny random bge-m3 so no model is
 downloaded. Run `uv run pytest` from the project root (not from `tests/`).
@@ -83,10 +96,13 @@ downloaded. Run `uv run pytest` from the project root (not from `tests/`).
 1. **Ollama's `mlx` engine has no structured output** (`501`). Ask for JSON in the prompt and validate in code (`llm.chat_json`, `keywords.py`). Applies to every LLM step.
 2. **Prefill is slow:** about 71 tokens/s on `mlx`; a RAG prompt of 3,000 to 4,000 tokens waits 40 to 55 s for the first word (lesson 2). The comparison with another engine and model is step 15. Put the unchanging
    instructions first in the prompt (prompt cache).
-3. **Step 10 needs:** (a) a cap on the passages of one Wikipedia article or on the total embedded: one question once embedded 732 passages in 18.8 s (long Stack Exchange pages), over the whole 15 s limit;
-   (b) removal of **duplicate articles** across ZIM files (Wikipedia and MDWiki return the same text); (c) the reranker must handle the **noise** that the word search adds for questions in other
-   languages (lesson 7: a form and a passage on Pluto at the top of the fused list); (d) overlapping passages of one section fill several places of the results; (e) books and Wikipedia are scored on different scales (RRF rank score
-   and cosine), so only the reranker puts them in one list. The starting values are in ADR 0005 (30 + 30 candidates, top 8) and `[search]`, `[wiki]` settings.
+3. **Step 10 did this** (lesson 10): (a) Wikipedia passages are capped, 20 per article and 150 in all (`[wiki] passages_per_article`, `max_embedded`), so embedding costs at most about 3 s; a cap of 8 per article chosen by keyword overlap
+   lost good passages, so keep the caps generous; (b) copies across ZIM files (Wikipedia and MDWiki) are found by runs of 6 words (60% of a passage already seen), because the two copies are cut differently; the first ZIM in Kiwix's order keeps its text;
+   (c) the reranker scores books and Wikipedia on one scale, so they compete fairly; (d) passages that repeat the end of a better passage of the same document are skipped after the ranking.
+   Measured: search 5.5 to 6.5 s warm, whole command 13.8 to 14.8 s including start-up; a cold `qwen3.8:27b` adds about 18 s once (keep it warm in step 17).
+   **Still open for the evals (steps 12, 13):** no minimum score (top scores ranged from 0.98 to 0.21 over five questions, so it cannot be one number chosen by hand); whether the reranker beats the fused rank for questions in other languages;
+   the passage is scored without its title or section; Qwen3-Reranker against bge-reranker-v2-m3 (ADR 0005); caching Wikipedia vectors; a better filter than keyword overlap before embedding; preferring Wikipedia over MDWiki for a copy.
+   The reranker files are in `models/bge-reranker-v2-m3/` (not in Git): `config.json`, `tokenizer.json`, `model.safetensors` (2.3 GB), the `curl` commands are in lesson 10 (Check).
 4. **RRF in Qdrant counts ranks from 0** (the paper from 1); `rrf_k` = 60. The fused score is a rank score, not a relevance.
 5. **Kiwix:** only 5 of 13 ZIM files have a full-text index and are searched (`zims` lists them); its search is keyword-based and behaves as if all words must be present, so
    the keywords step asks for 2 to 4. The model sometimes prefers a Latin species name to the common term (the snake-bite question); the evals should count this.

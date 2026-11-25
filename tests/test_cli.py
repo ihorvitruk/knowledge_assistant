@@ -4,7 +4,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 import pytest
-from builders import make_tiny_embedding_model, make_tokenizer
+from builders import make_tiny_embedding_model, make_tiny_reranker_model, make_tokenizer
 from conftest import chat_chunk, kiwix_zim, usage_chunk
 
 from knowledge_assistant.cli import main
@@ -358,6 +358,7 @@ def test_passages_stops_on_settings_that_do_not_fit_together(capsys, monkeypatch
 def use_tiny_model(monkeypatch) -> None:
     """A random model of the same shape as bge-m3 in models/bge-m3, run on the processor."""
     make_tiny_embedding_model(Path("models/bge-m3"))
+    make_tiny_reranker_model(Path("models/bge-reranker-v2-m3"))
     monkeypatch.setenv("KA_MODELS__DEVICE", "cpu")
 
 
@@ -1154,3 +1155,150 @@ def test_search_wiki_when_the_model_gives_no_keywords_searches_with_the_question
     assert main(["search", "wiki", "boil the water"]) == 0
 
     assert "the question itself" in capsys.readouterr().out
+
+
+# --- search (both sources, reranked) ----------------------------------------------------------------
+
+
+def use_everything(monkeypatch, fake_ollama, fake_qdrant, fake_kiwix, keywords='{"keywords": ["river", "water", "boiling"]}'):
+    qdrant = make_indexed_library(monkeypatch, fake_ollama, fake_qdrant)
+    kiwix = make_kiwix(fake_kiwix)
+    use_kiwix(monkeypatch, kiwix)
+    ollama = fake_ollama(replies=[keywords])
+    use_ollama(monkeypatch, ollama)
+    return qdrant, kiwix, ollama
+
+
+def test_search_without_a_source_searches_the_books_and_wikipedia_and_ranks_them_together(
+    capsys, monkeypatch, fake_ollama, fake_qdrant, fake_kiwix
+):
+    use_everything(monkeypatch, fake_ollama, fake_qdrant, fake_kiwix)
+    capsys.readouterr()
+
+    assert main(["search", "How do I boil water?"]) == 0
+
+    out = capsys.readouterr().out
+    assert 'question: "How do I boil water?"' in out
+    assert "1. rerank " in out and "2. rerank " in out
+    assert "[books]" in out and "[wiki]" in out
+    assert "Jane Author" in out and "(file: " in out  # the citation of a book passage
+    assert "Wikipedia: " in out and "/content/wiki_a_2025-01/" in out  # the article and its link
+    assert 'keywords for Wikipedia: "river water boiling"' in out
+    scores = [float(line.split()[2]) for line in out.splitlines() if line[:1].isdigit() and "rerank" in line]
+    assert scores == sorted(scores, reverse=True)
+
+
+def test_search_returns_at_most_top_passages_and_the_default_is_eight(
+    capsys, monkeypatch, fake_ollama, fake_qdrant, fake_kiwix
+):
+    use_everything(monkeypatch, fake_ollama, fake_qdrant, fake_kiwix)
+    capsys.readouterr()
+
+    assert main(["search", "Boil the water", "--top", "3"]) == 0
+    out = capsys.readouterr().out
+    assert "3. rerank " in out and "4. rerank " not in out
+
+
+def test_search_reports_the_candidates_the_stages_and_the_limit(
+    capsys, monkeypatch, fake_ollama, fake_qdrant, fake_kiwix
+):
+    use_everything(monkeypatch, fake_ollama, fake_qdrant, fake_kiwix)
+    capsys.readouterr()
+
+    assert main(["search", "Boil the water"]) == 0
+
+    out = capsys.readouterr().out
+    assert "candidates:" in out and "from the books" in out and "from Wikipedia" in out
+    assert "keywords " in out and "rerank " in out and "total " in out and "15 s" in out
+
+
+def test_search_all_is_the_same_as_search_without_a_source(
+    capsys, monkeypatch, fake_ollama, fake_qdrant, fake_kiwix
+):
+    use_everything(monkeypatch, fake_ollama, fake_qdrant, fake_kiwix)
+    capsys.readouterr()
+
+    assert main(["search", "all", "Boil the water"]) == 0
+
+    assert "1. rerank " in capsys.readouterr().out
+
+
+def test_search_with_typed_keywords_does_not_ask_the_model(
+    capsys, monkeypatch, fake_ollama, fake_qdrant, fake_kiwix
+):
+    _, kiwix, ollama = use_everything(monkeypatch, fake_ollama, fake_qdrant, fake_kiwix)
+    requests_before = len(ollama.requests)
+    capsys.readouterr()
+
+    assert main(["search", "Boil the water", "--keywords", "boil water"]) == 0
+
+    assert len(ollama.requests) == requests_before and "typed by you" in capsys.readouterr().out
+
+
+def test_search_still_works_for_a_source_alone(capsys, monkeypatch, fake_ollama, fake_qdrant, fake_kiwix):
+    use_everything(monkeypatch, fake_ollama, fake_qdrant, fake_kiwix)
+    capsys.readouterr()
+
+    assert main(["search", "books", "Boil the water"]) == 0
+
+    assert "1. score " in capsys.readouterr().out
+
+
+def test_search_without_wikipedia_answers_from_the_books_and_says_so(
+    capsys, monkeypatch, fake_ollama, fake_qdrant, fake_kiwix, free_port
+):
+    use_everything(monkeypatch, fake_ollama, fake_qdrant, fake_kiwix)
+    monkeypatch.setenv("KA_SERVICES__KIWIX_URL", f"http://127.0.0.1:{free_port}")
+    capsys.readouterr()
+
+    assert main(["search", "Boil the water"]) == 0
+
+    out = capsys.readouterr().out
+    assert "[books]" in out and "[wiki]" not in out
+    assert "Wikipedia was not searched" in out
+
+
+def test_search_before_indexing_answers_from_wikipedia_and_says_so(
+    capsys, monkeypatch, fake_ollama, fake_qdrant, fake_kiwix
+):
+    use_tiny_model(monkeypatch)
+    use_qdrant(monkeypatch, fake_qdrant())  # a Qdrant with no collection yet
+    use_kiwix(monkeypatch, make_kiwix(fake_kiwix))
+    use_ollama(monkeypatch, fake_ollama(replies=['{"keywords": ["river", "water"]}']))
+
+    assert main(["search", "Boil the water"]) == 0
+
+    out = capsys.readouterr().out
+    assert "[wiki]" in out and "[books]" not in out
+    assert "the books were not searched" in out and "knowledge_assistant index" in out
+
+
+def test_search_with_neither_source_available_fails_and_says_how_to_start_them(
+    capsys, monkeypatch, fake_ollama, free_port
+):
+    use_tiny_model(monkeypatch)
+    monkeypatch.setenv("KA_SERVICES__QDRANT_URL", f"http://127.0.0.1:{free_port}")
+    monkeypatch.setenv("KA_SERVICES__KIWIX_URL", f"http://127.0.0.1:{free_port}")
+    use_ollama(monkeypatch, fake_ollama(replies=['{"keywords": ["water"]}']))
+
+    assert main(["search", "Boil the water"]) == 1
+
+    err = capsys.readouterr().err
+    assert "docker compose up -d" in err
+
+
+def test_search_without_the_reranker_says_how_to_get_it(capsys, monkeypatch):
+    use_tiny_model(monkeypatch)
+    shutil.rmtree("models/bge-reranker-v2-m3")
+
+    assert main(["search", "Boil the water"]) == 1
+
+    err = capsys.readouterr().err
+    assert "bge-reranker-v2-m3" in err and "curl" in err
+
+
+def test_search_with_an_empty_question_or_a_bad_top_explains(capsys, monkeypatch):
+    assert main(["search", "  "]) == 2
+    assert "question" in capsys.readouterr().err
+    assert main(["search", "water", "--top", "0"]) == 2
+    assert "--top" in capsys.readouterr().err

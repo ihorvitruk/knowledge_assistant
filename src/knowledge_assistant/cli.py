@@ -37,7 +37,8 @@ from knowledge_assistant.keywords import KeywordsError, make_keywords
 from knowledge_assistant.wiki import Kiwix, KiwixError, search_wiki
 from knowledge_assistant.wiki import report as wiki_report
 from knowledge_assistant.search import report as search_report
-from knowledge_assistant.search import search_books
+from knowledge_assistant.search import combined_report
+from knowledge_assistant.search import SearchFailed, search_all, search_books
 from knowledge_assistant.index.qdrant import MODES
 from knowledge_assistant.llm import LLMError, chat_json, format_stats, loaded_model_info, stream_chat
 
@@ -101,6 +102,18 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("zims", help="list the ZIM files (Wikipedia and others) and which are searched")
     search = commands.add_parser("search", help="find the passages that answer a question")
     sources = search.add_subparsers(dest="source", metavar="source", required=True)
+    search_all_parser = sources.add_parser(
+        "all", help="search the books and Wikipedia together, ranked by the reranker (the default: leave the source out)"
+    )
+    search_all_parser.add_argument("question", help="the question, in any language")
+    search_all_parser.add_argument(
+        "--top", type=int, metavar="N", help="how many passages to return (the setting [search] top if left out)"
+    )
+    search_all_parser.add_argument(
+        "--keywords",
+        help="the words for the full-text search of Wikipedia, in English (if left out, the model makes them from the question)",
+    )
+    search_all_parser.add_argument("--full", action="store_true", help="print the whole passage, not the start")
     search_books_parser = sources.add_parser("books", help="search the books in the index")
     search_books_parser.add_argument("question", help="the question, in any language")
     search_books_parser.add_argument(
@@ -485,6 +498,18 @@ def _keywords_from_model(settings: Settings, question: str):
     return found, time.perf_counter() - started
 
 
+def _wiki_keywords(settings: Settings, question: str, typed: str | None) -> tuple[str, str]:
+    """The words for the full-text search and how they were made: typed, made by the model, or the question itself."""
+    if typed and typed.strip():
+        return typed.strip(), "typed by you"
+    try:
+        made, seconds = _keywords_from_model(settings, question)
+        return made.query, f"made by {settings.ollama.answer_model} in {seconds:.1f} s"
+    except (LLMError, KeywordsError) as error:
+        print(f"knowledge_assistant: {error}; searching with the question itself", file=sys.stderr)
+        return question.strip(), "the question itself, since the model gave none"
+
+
 def make_search_keywords(question: str) -> int:
     settings = read_settings()
     if settings is None:
@@ -559,15 +584,7 @@ def find_in_wiki(question: str, keywords: str | None, top: int, full: bool) -> i
         finally:
             embedding_time += time.perf_counter() - started
 
-    if keywords and keywords.strip():
-        keywords, note = keywords.strip(), "typed by you"
-    else:
-        try:
-            made, seconds = _keywords_from_model(settings, question)
-            keywords, note = made.query, f"made by {settings.ollama.answer_model} in {seconds:.1f} s"
-        except (LLMError, KeywordsError) as error:
-            print(f"knowledge_assistant: {error}; searching with the question itself", file=sys.stderr)
-            keywords, note = question.strip(), "the question itself, since the model gave none"
+    keywords, note = _wiki_keywords(settings, question, keywords)
     started = time.perf_counter()
     try:
         found = search_wiki(kiwix, kiwix.zims(), question, keywords, timed_embed, count_tokens, settings)
@@ -587,6 +604,86 @@ def find_in_wiki(question: str, keywords: str | None, top: int, full: bool) -> i
         print(line)
     print()
     print(wiki_report.timing_line(kiwix_time, embedding_time))
+    return EXIT_OK
+
+
+def find_in_all(question: str, top: int | None, keywords: str | None, full: bool) -> int:
+    """Search the books and Wikipedia, and rank everything with the reranker (ADR 0005)."""
+    settings = read_settings()
+    if settings is None:
+        return EXIT_USAGE
+    if not question.strip():
+        print("knowledge_assistant: the question is empty", file=sys.stderr)
+        return EXIT_USAGE
+    config = settings.search
+    top = config.top if top is None else top
+    if top < 1:
+        print("knowledge_assistant: --top must be at least 1", file=sys.stderr)
+        return EXIT_USAGE
+
+    from knowledge_assistant.embeddings import Embedder, EmbedderMissing
+    from knowledge_assistant.rerank import Reranker, RerankerMissing
+
+    models = settings.models
+    loading = time.perf_counter()
+    try:
+        count_tokens = load_token_counter(tokenizer_path(models.dir, models.embedding))
+        embedder = Embedder.load(
+            models.dir / models.embedding,
+            device=models.device,
+            batch_size=models.batch_size,
+            max_length=models.max_length,
+        )
+        reranker = Reranker.load(
+            models.dir / models.reranker,
+            device=models.device,
+            batch_size=models.batch_size,
+            max_length=models.rerank_max_length,
+        )
+    except (TokenizerMissing, EmbedderMissing, RerankerMissing) as error:
+        print(f"knowledge_assistant: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    model_seconds = time.perf_counter() - loading
+
+    qdrant = Qdrant(settings.services.qdrant_url, settings.index.collection)
+    kiwix = Kiwix(settings.services.kiwix_url)
+
+    def find_books():
+        return search_books(
+            qdrant,
+            embedder.embed,
+            question,
+            mode="hybrid",
+            top=config.candidates,
+            candidates=config.candidates,
+            rrf_k=config.rrf_k,
+        )
+
+    def find_wiki(words: str):
+        return search_wiki(kiwix, kiwix.zims(), question, words, embedder.embed, count_tokens, settings)
+
+    try:
+        found = search_all(
+            question,
+            top=top,
+            find_books=find_books,
+            find_keywords=lambda: _wiki_keywords(settings, question, keywords),
+            find_wiki=find_wiki,
+            rerank=reranker.score,
+        )
+    except SearchFailed as error:
+        print(f"knowledge_assistant: {error}", file=sys.stderr)
+        return EXIT_FAILED
+
+    for line in combined_report.header(question.strip(), found, settings.models.reranker, top):
+        print(line)
+    if not found.results:
+        print("\nnothing found in the books or in Wikipedia")
+    for number, ranked in enumerate(found.results, start=1):
+        for line in combined_report.ranked_lines(number, ranked, full):
+            print(line)
+    for line in combined_report.footer(found, model_seconds):
+        print(line)
     return EXIT_OK
 
 
@@ -615,7 +712,7 @@ def find_in_books(question: str, mode: str, top: int | None, full: bool) -> int:
     model_seconds = time.perf_counter() - loading
 
     config = settings.search
-    top = top or config.top
+    top = config.top if top is None else top
     if top < 1:
         print("knowledge_assistant: --top must be at least 1", file=sys.stderr)
         return EXIT_USAGE
@@ -780,9 +877,16 @@ def ask_model(question: str, no_search: bool, thinking: str | None) -> int:
     return EXIT_OK
 
 
+def _default_source(argv: list[str]) -> list[str]:
+    """`search "question"` means `search all "question"`: the source is left out when both are wanted."""
+    if len(argv) >= 2 and argv[0] == "search" and argv[1] not in ("books", "wiki", "all", "-h", "--help"):
+        return [argv[0], "all", *argv[1:]]
+    return argv
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(_default_source(list(sys.argv[1:] if argv is None else argv)))
 
     if args.command == "config":
         return show_config()
@@ -794,6 +898,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return make_search_keywords(args.question)
     if args.command == "zims":
         return list_zims()
+    if args.command == "search" and args.source == "all":
+        return find_in_all(args.question, args.top, args.keywords, args.full)
     if args.command == "search" and args.source == "wiki":
         return find_in_wiki(args.question, args.keywords, args.top, args.full)
     if args.command == "search":

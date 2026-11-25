@@ -42,7 +42,7 @@ Steps run on Sonnet; eval design and code review run on Opus.
 | 7 | Hybrid book search | `knowledge_assistant search books "..."` returns passages found by meaning and by exact words | BM25 and sparse search, hybrid search, reciprocal rank fusion | 1.4 | done |
 | 8 | Wikipedia search | `knowledge_assistant zims` lists the ZIM files; `knowledge_assistant search wiki "..."` returns passages with links | ZIM files and Kiwix, full-text search, HTML to text | 2.1, 2.3; ADR 0006 | done |
 | 9 | Keywords into English | a question in any language gives English keywords as JSON | structured output, prompt design (Ollama's mlx engine has no structured output: prompt for JSON and parse, see `llm.chat_json`) | 2.2 | done |
-| 10 | Rerank both sources | `knowledge_assistant search "..."` returns the top 8 from books and Wikipedia together, within 15 s | bi-encoders and cross-encoders, why rerank | ADR 0005 | not started |
+| 10 | Rerank both sources | `knowledge_assistant search "..."` returns the top 8 from books and Wikipedia together, within 15 s | bi-encoders and cross-encoders, why rerank | ADR 0005 | done |
 | 11 | Answer with sources | `knowledge_assistant ask "..."` answers in the question's language with citations, or says "I don't know" | RAG prompting, grounding, prompt injection | 3.1–3.5; ADR 0007 | not started |
 | 12 | Evals: the lesson and the set | the evals lesson; 25 reference questions built by Claude, a sample checked by Ihor | evals for interviews (story 6.6) | 6.1, 6.6 | not started |
 | 13 | Eval runner and baseline | `knowledge_assistant eval` scores search and answers, writes a report, compares runs; the first baseline is saved | hit@k, faithfulness, LLM-as-a-judge, regression gates | 6.2–6.5 | not started |

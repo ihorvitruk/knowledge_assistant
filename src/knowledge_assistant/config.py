@@ -58,6 +58,8 @@ class ModelsSettings(Section):
     device: Literal["auto", "mps", "cpu"] = "auto"  # auto uses the Apple GPU when there is one
     batch_size: int = Field(16, gt=0)  # texts embedded together
     max_length: int = Field(1024, gt=0)  # tokens; a longer text is cut (bge-m3 allows 8192)
+    reranker: str = "bge-reranker-v2-m3"  # the folder of the reranker in `dir` (ADR 0005)
+    rerank_max_length: int = Field(512, gt=0)  # tokens of the question and the passage together; the passage is cut
 
 
 class IndexSettings(Section):
@@ -86,6 +88,8 @@ class WikiSettings(Section):
 
     articles_per_zim: int = Field(3, gt=0)  # the top articles of each ZIM that are fetched and cut into passages
     passages: int = Field(30, gt=0)  # the best passages that are kept, to go to the reranker
+    passages_per_article: int = Field(20, gt=0)  # passages of one article that are embedded; the rest are left out
+    max_embedded: int = Field(150, gt=0)  # passages of all articles together that are embedded (about 50 a second)
     disabled: list[str] = Field(default_factory=list)  # ZIM files not to search: their name, with or without the date
 
 

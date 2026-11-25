@@ -12,7 +12,7 @@ from pathlib import Path
 import torch
 from pypdf import PdfReader, PdfWriter
 from tokenizers import Tokenizer, models, pre_tokenizers, processors
-from transformers import XLMRobertaConfig, XLMRobertaModel
+from transformers import XLMRobertaConfig, XLMRobertaForSequenceClassification, XLMRobertaModel
 
 # --- PDF ---------------------------------------------------------------------
 
@@ -241,4 +241,39 @@ def make_tiny_embedding_model(folder: Path) -> Path:
     head.weight.data = 0.5 * torch.randn(1, TINY_HIDDEN)  # different weights for different words
     head.bias.data.fill_(8.0)  # large enough that relu(...) stays positive
     torch.save(head.state_dict(), folder / "sparse_linear.pt")
+    return folder
+
+
+# --- a tiny reranker -----------------------------------------------------------
+
+
+def make_tiny_reranker_model(folder: Path) -> Path:
+    """A random bge-reranker in miniature: the same files and architecture, 2 small layers, one output."""
+    folder.mkdir(parents=True, exist_ok=True)
+
+    vocab = {"<s>": 0, "<pad>": 1, "</s>": 2, "<unk>": 3}
+    vocab.update({word: 4 + number for number, word in enumerate(TINY_WORDS)})
+    tokenizer = Tokenizer(models.WordLevel(vocab, unk_token="<unk>"))
+    tokenizer.pre_tokenizer = pre_tokenizers.Whitespace()
+    tokenizer.post_processor = processors.TemplateProcessing(
+        single="<s> $A </s>",
+        pair="<s> $A </s> </s> $B </s>",  # as XLM-RoBERTa joins two texts
+        special_tokens=[("<s>", 0), ("</s>", 2)],
+    )
+    tokenizer.save(str(folder / "tokenizer.json"))
+
+    torch.manual_seed(0)
+    config = XLMRobertaConfig(
+        vocab_size=len(vocab),
+        hidden_size=TINY_HIDDEN,
+        num_hidden_layers=2,
+        num_attention_heads=2,
+        intermediate_size=32,
+        max_position_embeddings=128,
+        pad_token_id=1,
+        bos_token_id=0,
+        eos_token_id=2,
+        num_labels=1,
+    )
+    XLMRobertaForSequenceClassification(config).save_pretrained(folder)
     return folder

@@ -3,8 +3,8 @@
 A fully local assistant that answers questions from my books and offline Wikipedia, with sources.
 It is a learning project: every part is built from scratch and explained in a lesson, one lesson per step.
 
-**Status:** implementation, steps 0 to 9 of 23 are done. The search of the books and of Wikipedia works; the reranker (step 10) and the
-answer with sources (step 11) come next. The full README with setup steps is written in plan step 21.
+**Status:** implementation, steps 0 to 10 of 23 are done. The search of the books and of Wikipedia works, ranked together by a reranker; the
+answer with sources (step 11) comes next. The full README with setup steps is written in plan step 21.
 
 ## Where to read
 
@@ -25,6 +25,6 @@ uv sync
 docker compose up -d
 uv run knowledge_assistant check
 uv run knowledge_assistant index
-uv run knowledge_assistant search books "how do I make water safe to drink?"
+uv run knowledge_assistant search "how do I make water safe to drink?"
 uv run pytest -q
 ```

@@ -88,3 +88,12 @@ def test_the_example_file_matches_the_defaults():
     Path("config.toml").write_text(example.read_text())
 
     assert load_settings() == defaults
+
+
+def test_the_settings_of_step_10_have_the_values_of_adr_0005():
+    settings = load_settings()
+
+    assert settings.models.reranker == "bge-reranker-v2-m3"
+    assert settings.models.rerank_max_length == 512
+    assert (settings.wiki.passages_per_article, settings.wiki.max_embedded) == (20, 150)
+    assert (settings.search.candidates, settings.wiki.passages, settings.search.top) == (30, 30, 8)

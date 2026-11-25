@@ -196,10 +196,10 @@ is the job of step 9: the language model turns the question into keywords before
 
 - **No keywords from the question.** `--keywords` is typed by hand until step 9. Without it the question itself goes to the
   search, which works for a plain English question and not for any other language.
-- **No reranking.** The score is the similarity of the meaning vectors; Wikipedia and the books are not yet in one ranked list
+- **No reranking** (added in step 10, lesson 10). The score is the similarity of the meaning vectors; Wikipedia and the books are not yet in one ranked list
   (step 10), and the two scores are on different scales.
 - **No store.** Every question reads and embeds its articles again.
-- **No duplicates removed** between ZIM files.
+- **No duplicates removed** between ZIM files, and no cap on what is embedded (both added in step 10, lesson 10: copies are found by runs of words, and at most 20 passages per article and 150 in all are embedded).
 - **Only the meaning vector.** The word weights of bge-m3 are not used here.
 - **The 8 ZIM files without an index are not searched.**
 
