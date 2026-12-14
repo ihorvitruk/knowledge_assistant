@@ -8,6 +8,8 @@ from knowledge_assistant.chats.store import (
     ChatStoreError,
     ChatSummary,
     Message,
+    RatedAnswer,
+    Rating,
     open_store,
 )
 
@@ -18,6 +20,8 @@ __all__ = [
     "ChatStoreError",
     "ChatSummary",
     "Message",
+    "RatedAnswer",
+    "Rating",
     "Migration",
     "MigrationError",
     "migrate",

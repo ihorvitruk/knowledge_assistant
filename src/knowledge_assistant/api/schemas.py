@@ -37,6 +37,29 @@ class AnswerOut(BaseModel):
     trace_url: str | None = Field(None, description="the address of that trace in the local Langfuse; filled in by the API")
 
 
+class RatingIn(BaseModel):
+    """`PUT /api/messages/{id}/rating`: thumbs up or down, and what Ihor wants to say about the answer (story 5.1)."""
+
+    value: Literal["up", "down"]
+    comment: str = Field("", max_length=2000, description="what was right or wrong; see the rating guide")
+
+
+class RatingOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    value: Literal["up", "down"]
+    comment: str
+    created_at: datetime
+    updated_at: datetime
+    sent_to_trace: bool = Field(description="the rating reached the answer's trace in Langfuse as a score (story 7.3)")
+
+    @field_validator("value", mode="before")
+    @classmethod
+    def words(cls, value):
+        """The store holds 1 and -1; the API says `up` and `down`."""
+        return {1: "up", -1: "down"}.get(value, value)
+
+
 class MessageOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -46,6 +69,7 @@ class MessageOut(BaseModel):
     content: str
     created_at: datetime
     answer: AnswerOut | None = None  # only for an answer that has details
+    rating: RatingOut | None = None  # only for an answer that Ihor rated
 
 
 class ChatSummaryOut(BaseModel):

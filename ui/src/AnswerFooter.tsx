@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import type { AnswerInfo } from "./api";
+import type { AnswerInfo, Rating } from "./api";
+import { RatingBar } from "./RatingBar";
 import { allSources, bookUrl, citedSources, detailsOf, fileName, firstPage, isOpenable, sourcePlace, sourceTitle, timeText, type Source } from "./sources";
 import { answerSeconds, formatSeconds } from "./thread";
 
@@ -12,7 +13,17 @@ export const useCitations = () => useContext(CitationContext);
  * One answer's text and what hangs under it. It owns the state both share: a click on `[n]` in the text opens the
  * sources list at that source and shows its passage; the footer draws the list and the details panel (step 19).
  */
-export function AnswerWithSources({ answer, children }: { answer: AnswerInfo | null | undefined; children: ReactNode }) {
+export function AnswerWithSources({
+  answer,
+  messageId,
+  rating = null,
+  children,
+}: {
+  answer: AnswerInfo | null | undefined;
+  messageId?: number;
+  rating?: Rating | null;
+  children: ReactNode;
+}) {
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [shown, setShown] = useState<ReadonlySet<number>>(new Set());
   const [pointed, setPointed] = useState<{ number: number; times: number } | null>(null);
@@ -30,6 +41,8 @@ export function AnswerWithSources({ answer, children }: { answer: AnswerInfo | n
       {answer && (
         <AnswerFooter
           answer={answer}
+          messageId={messageId}
+          rating={rating}
           sourcesOpen={sourcesOpen}
           setSourcesOpen={setSourcesOpen}
           shown={shown}
@@ -49,6 +62,8 @@ export function AnswerWithSources({ answer, children }: { answer: AnswerInfo | n
 
 type FooterProps = {
   answer: AnswerInfo;
+  messageId?: number;
+  rating: Rating | null;
   sourcesOpen: boolean;
   setSourcesOpen: (open: boolean) => void;
   shown: ReadonlySet<number>;
@@ -56,8 +71,8 @@ type FooterProps = {
   pointed: { number: number; times: number } | null;
 };
 
-/** Under each answer: the model and the time, the sources it cites, and the details panel. Step 20 puts the rating here. */
-export function AnswerFooter({ answer, sourcesOpen, setSourcesOpen, shown, toggleShown, pointed }: FooterProps) {
+/** Under each answer: the model and the time, the sources it cites, the details panel, and the rating (step 20). */
+export function AnswerFooter({ answer, messageId, rating, sourcesOpen, setSourcesOpen, shown, toggleShown, pointed }: FooterProps) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const seconds = answerSeconds(answer.details);
   const sources = citedSources(answer);
@@ -77,6 +92,7 @@ export function AnswerFooter({ answer, sourcesOpen, setSourcesOpen, shown, toggl
           Details
         </button>
       </div>
+      {messageId !== undefined && <RatingBar messageId={messageId} initial={rating} hasTrace={Boolean(answer.trace_id)} />}
       {sourcesOpen && <SourceList sources={sources} shown={shown} toggleShown={toggleShown} pointed={pointed} />}
       {detailsOpen && <DetailsPanel answer={answer} />}
     </div>

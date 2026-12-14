@@ -181,3 +181,88 @@ def test_opening_the_store_applies_the_migrations_to_an_empty_database(chat_sett
     store = open_store(chat_settings)
 
     assert isinstance(store, ChatStore) and store.list_chats() == []
+
+
+# --- ratings (step 20, stories 5.1 and 5.2) ---------------------------------------------------------
+
+
+def answered_chat(store, trace_id=None):
+    """A chat with one question and one answer that has details; returns (chat id, answer message id)."""
+    chat_id = store.start_chat("How do I boil water?")
+    message_id = store.add_answer(
+        chat_id, "Boil it [1].", AnswerDetails("m", "boil water", [1], [{"number": 1, "title": "Water", "text": "Boil it.", "score": 0.5}], {}, trace_id)
+    )
+    return chat_id, message_id
+
+
+def test_a_rating_is_saved_with_the_answer_and_replaced_when_rated_again(chat_store):
+    chat_id, answer = answered_chat(chat_store)
+
+    first = chat_store.rate(answer, 1, "  correct  ")
+    again = chat_store.rate(answer, -1, "wrong page")
+
+    assert (first.value, first.comment, first.sent_to_trace) == (1, "correct", False)
+    assert (again.value, again.comment) == (-1, "wrong page")
+    assert again.created_at == first.created_at and again.updated_at >= first.updated_at
+    rated = chat_store.get_chat(chat_id).messages[-1].rating
+    assert (rated.value, rated.comment) == (-1, "wrong page")
+
+
+def test_an_unrated_answer_and_a_question_have_no_rating(chat_store):
+    chat_id, _ = answered_chat(chat_store)
+
+    assert [m.rating for m in chat_store.get_chat(chat_id).messages] == [None, None]
+
+
+def test_only_an_answer_can_be_rated_and_only_with_one_or_minus_one(chat_store):
+    chat_id, answer = answered_chat(chat_store)
+    question = chat_store.get_chat(chat_id).messages[0].id
+
+    assert chat_store.rate(question, 1) is None
+    assert chat_store.rate(99999, 1) is None
+    with pytest.raises(ValueError, match="1 .* or -1"):
+        chat_store.rate(answer, 0)
+
+
+def test_removing_a_rating_says_whether_there_was_one(chat_store):
+    _, answer = answered_chat(chat_store)
+    chat_store.rate(answer, 1)
+
+    assert chat_store.unrate(answer) is True
+    assert chat_store.unrate(answer) is False
+
+
+def test_the_sent_flag_is_kept_until_the_rating_changes(chat_store):
+    chat_id, answer = answered_chat(chat_store, trace_id="a" * 32)
+    chat_store.rate(answer, 1)
+
+    chat_store.mark_sent_to_trace(answer)
+    assert chat_store.get_chat(chat_id).messages[-1].rating.sent_to_trace is True
+
+    chat_store.rate(answer, -1, "changed my mind")
+    assert chat_store.get_chat(chat_id).messages[-1].rating.sent_to_trace is False
+    assert chat_store.get_answer_trace_id(answer) == "a" * 32
+
+
+def test_deleting_the_chat_deletes_its_ratings(chat_store):
+    chat_id, answer = answered_chat(chat_store)
+    chat_store.rate(answer, 1)
+
+    chat_store.delete_chat(chat_id)
+
+    assert chat_store.rated_answers() == []
+
+
+def test_rated_answers_come_with_their_question_and_can_be_filtered(chat_store):
+    _, first = answered_chat(chat_store)
+    second_chat = chat_store.start_chat("Why is the sky blue?")
+    second = chat_store.add_answer(second_chat, "Scattering.")  # no details
+    chat_store.rate(first, 1, "good")
+    chat_store.rate(second, -1, "no sources")
+
+    everything = chat_store.rated_answers()
+    down = chat_store.rated_answers(-1)
+
+    assert [(r.question, r.rating.value) for r in everything] == [("How do I boil water?", 1), ("Why is the sky blue?", -1)]
+    assert [r.message_id for r in down] == [second] and down[0].details is None
+    assert everything[0].details.model == "m"

@@ -17,7 +17,7 @@ describe("toThreadMessages", () => {
     const [q, a] = toThreadMessages([question, answer], null);
     expect(q).toMatchObject({ id: "m1", role: "user" });
     expect(a).toMatchObject({ id: "m2", role: "assistant", status: { type: "complete" } });
-    expect(a!.metadata!.custom).toEqual({ answer: answer.answer });
+    expect(a!.metadata!.custom).toEqual({ answer: answer.answer, messageId: answer.id, rating: null });
   });
 
   it("adds the question in flight with a running answer", () => {

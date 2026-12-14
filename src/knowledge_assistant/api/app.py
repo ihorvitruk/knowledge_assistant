@@ -14,10 +14,10 @@ from collections.abc import Callable
 
 import psycopg
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from knowledge_assistant import tracing
+from knowledge_assistant import scores, tracing
 from knowledge_assistant.answer import ask as answer_steps
 from knowledge_assistant.api import schemas
 from knowledge_assistant.chats.store import ChatStore, ChatStoreError
@@ -80,6 +80,35 @@ def create_app(settings: Settings, search: Search, store: ChatStore, busy_grace_
     def delete_chat(chat_id: int):
         if not stored(store.delete_chat, chat_id):
             raise HTTPException(404, f"there is no chat {chat_id}")
+
+    @app.put("/api/messages/{message_id}/rating", response_model=schemas.RatingOut)
+    async def rate(message_id: int, body: schemas.RatingIn):
+        """Rate an answer, or change its rating. The score goes to the answer's trace if there is one; if Langfuse is down the rating is still saved."""
+        value = 1 if body.value == "up" else -1
+        saved = await asyncio.to_thread(stored, store.rate, message_id, value, body.comment)
+        if saved is None:
+            raise HTTPException(404, f"there is no answer {message_id}")
+        trace_id = await asyncio.to_thread(stored, store.get_answer_trace_id, message_id)
+        sent = await asyncio.to_thread(scores.send_rating, settings, message_id, trace_id, value, saved.comment)
+        if sent:
+            await asyncio.to_thread(stored, store.mark_sent_to_trace, message_id)
+        return schemas.RatingOut.model_validate(saved, from_attributes=True).model_copy(update={"sent_to_trace": sent})
+
+    @app.delete("/api/messages/{message_id}/rating", status_code=204)
+    async def unrate(message_id: int):
+        """Take the rating back, and its score off the trace."""
+        if not await asyncio.to_thread(stored, store.unrate, message_id):
+            raise HTTPException(404, f"answer {message_id} has no rating")
+        trace_id = await asyncio.to_thread(stored, store.get_answer_trace_id, message_id)
+        await asyncio.to_thread(scores.remove_rating, settings, message_id, trace_id)
+
+    @app.get("/api/rating-guide", include_in_schema=False)
+    def rating_guide():
+        """The guide of story 5.3 as Markdown, for the panel next to the rating buttons."""
+        guide = settings.api.rating_guide
+        if not guide.is_file():
+            raise HTTPException(404, f"the rating guide {guide} does not exist")
+        return PlainTextResponse(guide.read_text(encoding="utf-8"), media_type="text/markdown; charset=utf-8")
 
     @app.get("/api/books/{path:path}", include_in_schema=False)
     def book(path: str):

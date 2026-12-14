@@ -37,6 +37,29 @@ class AnswerDetails:
 
 
 @dataclass(frozen=True)
+class Rating:
+    """Ihor's rating of one answer (stories 5.1, 5.2): thumbs up (`value` 1) or down (-1), and what he wrote about it."""
+
+    value: int
+    comment: str
+    created_at: datetime
+    updated_at: datetime
+    sent_to_trace: bool  # the score reached the answer's trace in Langfuse (story 7.3)
+
+
+@dataclass(frozen=True)
+class RatedAnswer:
+    """One rated answer with everything the export of story 5.2 needs."""
+
+    chat_id: int
+    message_id: int
+    question: str
+    answer: str
+    details: AnswerDetails | None
+    rating: Rating
+
+
+@dataclass(frozen=True)
 class Message:
     id: int
     position: int  # the order in the chat, from 1
@@ -44,6 +67,7 @@ class Message:
     content: str
     created_at: datetime
     answer: AnswerDetails | None = None  # only for an answer that has details
+    rating: Rating | None = None  # only for an answer that Ihor rated
 
 
 @dataclass(frozen=True)
@@ -157,8 +181,10 @@ class ChatStore:
                 return None
             rows = connection.execute(
                 "SELECT m.id, m.position, m.role, m.content, m.created_at, "
-                "d.model, d.keywords, d.cited, d.sources, d.details, d.trace_id "
+                "d.model, d.keywords, d.cited, d.sources, d.details, d.trace_id, "
+                "r.value, r.comment, r.created_at AS rated_at, r.updated_at AS rating_updated_at, r.sent_to_trace "
                 "FROM messages m LEFT JOIN answer_details d ON d.message_id = m.id "
+                "LEFT JOIN ratings r ON r.message_id = m.id "
                 "WHERE m.chat_id = %s ORDER BY m.position",
                 (chat_id,),
             ).fetchall()
@@ -166,15 +192,79 @@ class ChatStore:
             Message(
                 row["id"], row["position"], row["role"], row["content"], row["created_at"],
                 None if row["model"] is None else AnswerDetails(row["model"], row["keywords"], row["cited"], row["sources"], row["details"], row["trace_id"]),
+                _rating_of(row),
             )
             for row in rows
         ]  # fmt: skip
         return Chat(chat["id"], chat["title"], chat["created_at"], chat["updated_at"], messages)
 
+    def rate(self, message_id: int, value: int, comment: str = "") -> Rating | None:
+        """Rate an answer 1 (thumbs up) or -1 (thumbs down) with a comment; rating again replaces the first rating.
+
+        A new rating has not been sent to the trace yet. Returns None if the message is not an answer.
+        """
+        if value not in (1, -1):
+            raise ValueError("a rating is 1 (thumbs up) or -1 (thumbs down)")
+        with self._connect() as connection:
+            if connection.execute("SELECT 1 FROM messages WHERE id = %s AND role = 'answer'", (message_id,)).fetchone() is None:
+                return None
+            row = connection.execute(
+                "INSERT INTO ratings (message_id, value, comment) VALUES (%s, %s, %s) "
+                "ON CONFLICT (message_id) DO UPDATE SET value = EXCLUDED.value, comment = EXCLUDED.comment, "
+                "updated_at = now(), sent_to_trace = false "
+                "RETURNING value, comment, created_at, updated_at AS rating_updated_at, sent_to_trace",
+                (message_id, value, comment.strip()),
+            ).fetchone()
+        return Rating(row["value"], row["comment"], row["created_at"], row["rating_updated_at"], row["sent_to_trace"])
+
+    def unrate(self, message_id: int) -> bool:
+        """Remove the rating of an answer. False if it had none."""
+        with self._connect() as connection:
+            return connection.execute("DELETE FROM ratings WHERE message_id = %s", (message_id,)).rowcount == 1
+
+    def mark_sent_to_trace(self, message_id: int, sent: bool = True) -> None:
+        """Remember whether the rating's score reached Langfuse. Does nothing if the rating is gone."""
+        with self._connect() as connection:
+            connection.execute("UPDATE ratings SET sent_to_trace = %s WHERE message_id = %s", (sent, message_id))
+
+    def get_answer_trace_id(self, message_id: int) -> str | None:
+        """The trace id saved with an answer, or None (no trace, or no such answer)."""
+        with self._connect() as connection:
+            row = connection.execute("SELECT trace_id FROM answer_details WHERE message_id = %s", (message_id,)).fetchone()
+        return row["trace_id"] if row else None
+
+    def rated_answers(self, value: int | None = None) -> list[RatedAnswer]:
+        """Every rated answer with its question, oldest rating first; only thumbs up or only thumbs down if `value` is given."""
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT m.chat_id, m.id AS message_id, m.content AS answer, "
+                "(SELECT q.content FROM messages q WHERE q.chat_id = m.chat_id AND q.position < m.position "
+                " AND q.role = 'question' ORDER BY q.position DESC LIMIT 1) AS question, "
+                "d.model, d.keywords, d.cited, d.sources, d.details, d.trace_id, "
+                "r.value, r.comment, r.created_at AS rated_at, r.updated_at AS rating_updated_at, r.sent_to_trace "
+                "FROM ratings r JOIN messages m ON m.id = r.message_id LEFT JOIN answer_details d ON d.message_id = m.id "
+                "WHERE %(value)s::smallint IS NULL OR r.value = %(value)s ORDER BY r.created_at, m.id",
+                {"value": value},
+            ).fetchall()
+        return [
+            RatedAnswer(
+                row["chat_id"], row["message_id"], row["question"] or "", row["answer"],
+                None if row["model"] is None else AnswerDetails(row["model"], row["keywords"], row["cited"], row["sources"], row["details"], row["trace_id"]),
+                _rating_of(row),
+            )
+            for row in rows
+        ]  # fmt: skip
+
     def delete_chat(self, chat_id: int) -> bool:
         """Delete a chat with its messages and details. False if there was no such chat."""
         with self._connect() as connection:
             return connection.execute("DELETE FROM chats WHERE id = %s", (chat_id,)).rowcount == 1
+
+
+def _rating_of(row: dict) -> Rating | None:
+    if row["value"] is None:
+        return None
+    return Rating(row["value"], row["comment"], row["rated_at"], row["rating_updated_at"], row["sent_to_trace"])
 
 
 def apply_migrations(settings: Settings) -> list[Migration]:

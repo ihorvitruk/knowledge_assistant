@@ -28,7 +28,7 @@ from knowledge_assistant.books.titles import fill as fill_titles
 from knowledge_assistant.books.titles import pending as pending_titles
 from knowledge_assistant.books import report as books_report
 from knowledge_assistant.chats import record as chat_record
-from knowledge_assistant.chats.command import run_chats_command
+from knowledge_assistant.chats.command import run_chats_command, run_ratings_command
 from knowledge_assistant.chats.store import ChatStoreError, open_store
 from knowledge_assistant.checks import run_checks
 from knowledge_assistant.config import CONFIG_FILE, Settings, load_settings
@@ -175,6 +175,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     serve = commands.add_parser("serve", help="start the HTTP API for the chat (step 17); it listens on this laptop only")
     serve.add_argument("--port", type=int, help="the port ([api] port, 8000)")
+    ratings = commands.add_parser("ratings", help="the answers rated in the chat (step 20)")
+    ratings_commands = ratings.add_subparsers(dest="ratings_command", metavar="command", required=True)
+    for name, text in (("list", "one line per rated answer"), ("export", "the rated answers as JSON lines: question, answer, sources, model, rating, comment")):
+        rated = ratings_commands.add_parser(name, help=text)
+        rated.add_argument("--rating", choices=["up", "down"], help="only thumbs up or only thumbs down")
+        if name == "export":
+            rated.add_argument("--output", type=Path, help="write to this file instead of the terminal")
     chats = commands.add_parser("chats", help="the saved chats in Postgres")
     chats_commands = chats.add_subparsers(dest="chats_command", metavar="command", required=True)
     chats_commands.add_parser("migrate", help="apply the numbered SQL files the database has not seen")
@@ -968,6 +975,13 @@ def run_chats(args) -> int:
     return run_chats_command(args, settings)
 
 
+def run_ratings(args) -> int:
+    settings = read_settings()
+    if settings is None:
+        return EXIT_USAGE
+    return run_ratings_command(args, settings)
+
+
 def run_serve(port: int | None) -> int:
     settings = read_settings()
     if settings is None:
@@ -1143,6 +1157,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return ask_model(args.question, args.no_search, args.thinking, args.top, args.full, args.save, args.chat)
     if args.command == "chats":
         return run_chats(args)
+    if args.command == "ratings":
+        return run_ratings(args)
     if args.command == "serve":
         return run_serve(args.port)
     if args.command == "eval":

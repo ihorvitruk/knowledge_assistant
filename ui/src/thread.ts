@@ -20,7 +20,7 @@ export function toThreadMessages(saved: readonly ServerMessage[], turn: Turn | n
           role: "assistant",
           content: [{ type: "text", text: m.content }],
           status: { type: "complete", reason: "stop" },
-          metadata: { custom: { answer: m.answer } },
+          metadata: { custom: { answer: m.answer, messageId: m.id, rating: m.rating ?? null } },
         },
   );
   if (turn) {

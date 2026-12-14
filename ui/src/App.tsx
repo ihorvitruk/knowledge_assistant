@@ -11,7 +11,7 @@ import {
   type ThreadMessageLike,
 } from "@assistant-ui/react";
 import { createContext, useContext, useEffect, useState } from "react";
-import type { AnswerInfo } from "./api";
+import type { AnswerInfo, Rating } from "./api";
 import { AnswerWithSources } from "./AnswerFooter";
 import { AnswerText } from "./AnswerText";
 import { formatSeconds, toThreadMessages } from "./thread";
@@ -155,12 +155,12 @@ function QuestionMessage() {
 
 function AnswerMessage() {
   const status = useAuiState((s) => s.message.status);
-  const custom = useAuiState((s) => s.message.metadata.custom) as { answer?: AnswerInfo | null } | undefined;
+  const custom = useAuiState((s) => s.message.metadata.custom) as { answer?: AnswerInfo | null; messageId?: number; rating?: Rating | null } | undefined;
   return (
     <MessagePrimitive.Root className="message answer">
       {status?.type === "running" && <Working />}
       {status?.type === "incomplete" && <TurnProblem />}
-      <AnswerWithSources answer={custom?.answer}>
+      <AnswerWithSources answer={custom?.answer} messageId={custom?.messageId} rating={custom?.rating ?? null}>
         <MessagePrimitive.Parts components={{ Text: AnswerText }} />
       </AnswerWithSources>
     </MessagePrimitive.Root>
