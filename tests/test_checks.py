@@ -1,10 +1,19 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from knowledge_assistant.checks import (
+    check_books,
+    check_index,
     check_kiwix,
+    check_model_files,
+    check_ollama,
     check_postgres,
     check_qdrant,
+    check_schema,
+    check_tracing,
+    check_ui,
     run_checks,
 )
 from knowledge_assistant.config import Settings
@@ -147,10 +156,249 @@ def test_the_postgres_password_never_appears_in_the_result(free_port):
 
 def test_run_checks_reports_every_service_in_order(free_port):
     down = f"http://127.0.0.1:{free_port}"
-    settings = settings_for(
-        qdrant_url=down, kiwix_url=down, postgres_host="127.0.0.1", postgres_port=free_port
+    settings = Settings(
+        services={"qdrant_url": down, "kiwix_url": down, "postgres_host": "127.0.0.1", "postgres_port": free_port},
+        ollama={"base_url": f"{down}/v1"},
     )
 
     results = run_checks(settings)
 
-    assert [result.name for result in results] == ["qdrant", "kiwix", "postgres"]
+    assert [result.name for result in results] == [
+        "qdrant", "kiwix", "postgres", "ollama", "models", "books", "index", "schema", "ui",
+    ]
+    assert all(not result.ok and result.hint for result in results)
+
+
+# --- Ollama ---------------------------------------------------------------
+
+
+def tags(*names: str) -> str:
+    return json.dumps({"models": [{"name": name} for name in names]})
+
+
+def ollama_settings(url: str, **ollama) -> Settings:
+    return Settings(ollama={"base_url": f"{url}/v1", **ollama})
+
+
+def test_ollama_is_ok_when_the_answer_model_is_installed(serve):
+    url = serve({"/api/tags": (200, tags("ornith:35b", "other:1b"))})
+
+    result = check_ollama(ollama_settings(url, answer_model="ornith:35b"))
+
+    assert result.ok
+    assert "ornith:35b" in result.detail
+
+
+def test_ollama_accepts_a_name_without_the_latest_tag(serve):
+    url = serve({"/api/tags": (200, tags("tiny:latest"))})
+
+    assert check_ollama(ollama_settings(url, answer_model="tiny")).ok
+
+
+def test_ollama_that_is_down_says_how_to_start_it(free_port):
+    result = check_ollama(ollama_settings(f"http://127.0.0.1:{free_port}"))
+
+    assert not result.ok
+    assert "ollama serve" in result.hint
+
+
+def test_ollama_without_the_model_says_which_to_pull(serve):
+    url = serve({"/api/tags": (200, tags("other:1b"))})
+
+    result = check_ollama(ollama_settings(url, answer_model="ornith:35b"))
+
+    assert not result.ok
+    assert "ornith:35b is not installed" in result.detail
+    assert result.hint == "ollama pull ornith:35b"
+
+
+def test_ollama_checks_the_keywords_model_when_one_is_set(serve):
+    url = serve({"/api/tags": (200, tags("ornith:35b"))})
+
+    result = check_ollama(ollama_settings(url, answer_model="ornith:35b", keywords_model="small:3b"))
+
+    assert not result.ok
+    assert "small:3b" in result.detail
+    assert "ornith" not in result.hint
+
+
+# --- model files ----------------------------------------------------------
+
+
+def put_files(folder: str, *names: str) -> None:
+    from pathlib import Path
+
+    path = Path("models") / folder
+    path.mkdir(parents=True, exist_ok=True)
+    for name in names:
+        (path / name).write_text("x")
+
+
+COMPLETE_EMBEDDING = ("config.json", "tokenizer.json", "sparse_linear.pt", "pytorch_model.bin")
+COMPLETE_RERANKER = ("config.json", "tokenizer.json", "model.safetensors")
+
+
+def test_model_files_are_ok_when_both_folders_are_complete():
+    put_files("bge-m3", *COMPLETE_EMBEDDING)
+    put_files("bge-reranker-v2-m3", *COMPLETE_RERANKER)
+
+    assert check_model_files(Settings()).ok
+
+
+def test_the_embedding_weights_may_be_safetensors():
+    put_files("bge-m3", "config.json", "tokenizer.json", "sparse_linear.pt", "model.safetensors")
+    put_files("bge-reranker-v2-m3", *COMPLETE_RERANKER)
+
+    assert check_model_files(Settings()).ok
+
+
+def test_missing_model_files_are_named_with_their_folder():
+    put_files("bge-m3", "config.json", "tokenizer.json")
+
+    result = check_model_files(Settings())
+
+    assert not result.ok
+    assert "sparse_linear.pt" in result.detail
+    assert "pytorch_model.bin" in result.detail
+    assert "bge-reranker-v2-m3" in result.detail
+    assert "README" in result.hint
+
+
+# --- books ----------------------------------------------------------------
+
+
+def test_books_fail_when_the_folder_is_missing_or_empty():
+    result = check_books(Settings())
+
+    assert not result.ok
+    assert "library/books" in result.detail
+
+    from pathlib import Path
+
+    Path("library/books").mkdir(parents=True)
+    Path("library/books/notes.md").write_text("not a book")
+    assert not check_books(Settings()).ok
+
+
+def test_books_count_the_readable_files():
+    from pathlib import Path
+
+    Path("library/books/sub").mkdir(parents=True)
+    Path("library/books/a.pdf").write_text("x")
+    Path("library/books/sub/b.EPUB").write_text("x")
+
+    result = check_books(Settings())
+
+    assert result.ok
+    assert "2 book files" in result.detail
+
+
+# --- the index ------------------------------------------------------------
+
+
+def test_index_is_ok_when_the_collection_has_passages(fake_qdrant):
+    server = fake_qdrant()
+    server.collections["books"] = {"config": {}, "points": {n: {"payload": {}} for n in range(3)}}
+
+    result = check_index(settings_for(qdrant_url=server.url))
+
+    assert result.ok
+    assert "3 passages" in result.detail
+
+
+def test_index_fails_when_the_collection_is_missing(fake_qdrant):
+    server = fake_qdrant()
+
+    result = check_index(settings_for(qdrant_url=server.url))
+
+    assert not result.ok
+    assert "knowledge_assistant index" in result.hint
+
+
+def test_index_fails_when_qdrant_is_down(free_port):
+    result = check_index(settings_for(qdrant_url=f"http://127.0.0.1:{free_port}"))
+
+    assert not result.ok
+    assert "docker compose up -d" in result.hint
+
+
+# --- the chat database ----------------------------------------------------
+
+
+def test_schema_is_ok_after_the_migrations_are_applied(chat_store, chat_settings):
+    result = check_schema(chat_settings)
+
+    assert result.ok
+    assert "3 migrations" in result.detail
+
+
+def test_schema_names_the_migrations_that_are_not_applied(chat_settings):
+    result = check_schema(chat_settings)
+
+    assert not result.ok
+    assert "0001_chats.sql" in result.detail
+    assert "chats migrate" in result.hint
+
+
+def test_schema_fails_when_the_database_is_down(free_port):
+    result = check_schema(
+        Settings(
+            services={"postgres_host": "127.0.0.1", "postgres_port": free_port},
+            chats={"migrations_dir": Path(__file__).parent.parent / "migrations"},
+        )
+    )
+
+    assert not result.ok
+    assert "docker compose up -d" in result.hint
+
+
+def test_schema_fails_when_the_migrations_folder_is_missing():
+    result = check_schema(Settings())
+
+    assert not result.ok
+    assert "project root" in result.hint
+
+
+# --- the chat page --------------------------------------------------------
+
+
+def test_ui_fails_until_it_is_built_and_passes_after():
+    result = check_ui(Settings())
+
+    assert not result.ok
+    assert "npm run build" in result.hint
+
+    from pathlib import Path
+
+    Path("ui/dist").mkdir(parents=True)
+    Path("ui/dist/index.html").write_text("<html></html>")
+    assert check_ui(Settings()).ok
+
+
+# --- tracing --------------------------------------------------------------
+
+
+def test_tracing_is_not_checked_while_it_is_off():
+    assert check_tracing(Settings()) is None
+
+
+def test_tracing_on_checks_langfuse(serve, free_port):
+    up = serve({"/api/public/health": (200, json.dumps({"status": "OK", "version": "4.98.0"}))})
+
+    assert check_tracing(Settings(tracing={"enabled": True, "url": up})).ok
+
+    result = check_tracing(Settings(tracing={"enabled": True, "url": f"http://127.0.0.1:{free_port}"}))
+    assert not result.ok
+    assert "--profile tracing" in result.hint
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_run_checks_adds_tracing_only_when_it_is_on(free_port, enabled):
+    results = run_checks(
+        Settings(
+            tracing={"enabled": enabled, "url": f"http://127.0.0.1:{free_port}"},
+            ollama={"base_url": f"http://127.0.0.1:{free_port}/v1"},
+        )
+    )
+
+    assert ("tracing" in [result.name for result in results]) == enabled

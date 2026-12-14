@@ -53,5 +53,5 @@ Steps run on Sonnet; eval design and code review run on Opus.
 | 18 | Chat UI | the chat in the browser: ask, Stop, past chats, model picker | React, TypeScript, assistant-ui | 4.1, 4.3, 4.4; ADR 0009 | done |
 | 19 | Sources and details in the chat | the source list and the details panel under each answer, with a link to its trace | showing provenance in a UI | 3.3, 4.2, 7.3 | done |
 | 20 | Rating | thumbs up and down with a comment, the rating guide, scores in the trace, an export | user feedback as eval data | 5.1–5.3 | done |
-| 21 | Setup and README | a clean clone runs from the README; `knowledge_assistant check` covers everything | reproducible setups | 8.1–8.4 | not started |
+| 21 | Setup and README | a clean clone runs from the README; `knowledge_assistant check` covers everything | reproducible setups | 8.1–8.4 | done |
 | 22 | V1 release | the full eval run, the numbers for the CV, a retro, tag `v1.0` | reading results honestly | all | not started |

@@ -60,6 +60,7 @@ def point_services_at_closed_ports(monkeypatch, port: int) -> None:
     monkeypatch.setenv("KA_SERVICES__KIWIX_URL", f"http://127.0.0.1:{port}")
     monkeypatch.setenv("KA_SERVICES__POSTGRES_HOST", "127.0.0.1")
     monkeypatch.setenv("KA_SERVICES__POSTGRES_PORT", str(port))
+    monkeypatch.setenv("KA_OLLAMA__BASE_URL", f"http://127.0.0.1:{port}/v1")
 
 
 def test_check_fails_and_says_what_to_do_when_the_services_are_down(
@@ -70,7 +71,7 @@ def test_check_fails_and_says_what_to_do_when_the_services_are_down(
     assert main(["check"]) == 1
 
     out = capsys.readouterr().out
-    for name in ("qdrant", "kiwix", "postgres"):
+    for name in ("qdrant", "kiwix", "postgres", "ollama", "models", "books", "index", "schema", "ui"):
         assert f"FAIL  {name}" in out
     assert "docker compose up -d" in out
 

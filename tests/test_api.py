@@ -292,19 +292,8 @@ def test_health_lists_every_check_and_is_ok_only_if_all_are(api, monkeypatch):
     body = client.get("/api/health").json()
 
     assert body["ok"] is False
-    assert [(c["name"], c["ok"]) for c in body["checks"]] == [("qdrant", True), ("kiwix", False), ("ollama", True)]
+    assert [(c["name"], c["ok"]) for c in body["checks"]] == [("qdrant", True), ("kiwix", False)]
     assert body["checks"][1]["hint"] == "docker compose up -d"
-
-
-def test_health_says_when_the_answer_model_is_not_installed(chat_settings, chat_store, fake_ollama, monkeypatch):
-    ollama = fake_ollama(installed=["flint:40b"])
-    monkeypatch.setenv("KA_OLLAMA__BASE_URL", ollama.base_url)
-    monkeypatch.setattr("knowledge_assistant.api.app.run_checks", lambda settings: [])
-    client = TestClient(create_app(load_settings(), Searches(), chat_store))
-
-    check = client.get("/api/health").json()["checks"][0]
-
-    assert not check["ok"] and "ornith:35b" in check["detail"] and check["hint"] == "ollama pull ornith:35b"
 
 
 # --- Stop: cancelling a question ---------------------------------------------------

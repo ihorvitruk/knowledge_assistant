@@ -4,23 +4,23 @@ For a new session: read this file after `CLAUDE.md`. It holds what a session nee
 lessons or the ADRs: the state, the way of working, how to set up a machine, and what earlier steps found that later
 steps must use. Keep it current: at the end of every step, update the status and the findings (see "At the end of a step").
 
-Last updated: 2026-12-15, after step 20 (the commit is `Step 20: rating`; Ihor confirmed the check). Step 19 is committed (`Step 19: sources and details in the chat`).
+Last updated: 2026-12-15, after step 21 (setup and README; Ihor confirmed the check). Step 20 is committed (`Step 20: rating`).
 
 ## Where we are
 
-- Steps 0 to 20 and 5.1 are done. **The next step is 21: "Setup and README"** (plan table in `docs/plan/README.md`).
+- Steps 0 to 21 and 5.1 are done. **The next step is 22: "V1 release"** (plan table in `docs/plan/README.md`): the full eval run, the numbers for the CV, a retro, tag `v1.0`.
   The answer path (steps 0 to 11) works, step 12 wrote the evals lesson and the reference set (`evals/`), and step 13 built `eval` and saved the first baseline (`evals/baseline/`).
-- 713 Python tests pass (`uv run pytest -q`, from the project root; none skipped with compose Postgres up) and 64 UI tests (`cd ui && npm test`).
-- What works now, as commands (`uv run knowledge_assistant <command>`): `config`, `check`, `catalog [--fill]`, `books --dry-run`,
+- 734 Python tests pass (`uv run pytest -q`, from the project root; none skipped with compose Postgres up) and 64 UI tests (`cd ui && npm test`).
+- What works now, as commands (`uv run knowledge_assistant <command>`): `config`, `check` (nine checks since step 21: services, Ollama and its models, model files, books, index, chat schema, UI build, Langfuse if on), `catalog [--fill]`, `books --dry-run`,
   `passages`, `embed`, `index`, `search "..."` (books and Wikipedia ranked together by the reranker), `search books "..."`, `zims`, `keywords "..."`, `search wiki "..."`,
   `ask "..."` (the answer with `[n]` citations and the sources under it; `--top N`, `--full`, `--thinking LEVEL`), `ask --no-search "..."` (the model alone),
   `eval run|judge|report|compare|accept|judge-check` (the eval runner, lesson 13; `evals/README.md` has the short form), `eval models --models a,b` (speed, memory and keywords of each model, lesson 15),
   `ask --save "..."` (also saves the question, answer, sources and details as a new chat in Postgres; `--chat ID` adds to a chat), `chats migrate|list|show ID|delete ID` (lesson 16), `ratings list|export [--rating up|down] [--output FILE]` (rated answers, lesson 20), `serve [--port N]` (the HTTP API on 127.0.0.1:8000, docs at `/docs`, lesson 17; since step 18 it also serves the chat UI at `/` once `cd ui && npm install && npm run build` has made `ui/dist/`, lesson 18).
   Tracing is off by default: `docker compose --profile tracing up -d` starts Langfuse (http://localhost:3000, login `local@localhost.localdomain` / `knowledge-assistant`), `KA_TRACING__ENABLED=true` (or `[tracing] enabled = true`) makes `ask`, `search` and `eval` leave traces (lesson 14).
 - Lessons for each step are in `docs/lessons/` (`NN-name.md` in English, `NN-name.uk.md` in Ukrainian). The latest are the best
-  description of how the code works: 06 (index), 07 (hybrid book search), 08 (Wikipedia search), 09 (keywords), 10 (the reranker and the combined search), 11 (the answer: prompt, citations, sources), 12 (evals: the theory and the reference set), 13 (the eval runner, the judge, the baseline), 14 (tracing with Langfuse), 15 (model comparison), 16 (chat store: Postgres, migrations), 17 (API: FastAPI, Stop, cancellation), 18 (chat UI: React, assistant-ui, Vite), 19 (sources and details in the chat, the trace link), 20 (rating: thumbs and comment, score in the trace, export, the guide).
+  description of how the code works: 06 (index), 07 (hybrid book search), 08 (Wikipedia search), 09 (keywords), 10 (the reranker and the combined search), 11 (the answer: prompt, citations, sources), 12 (evals: the theory and the reference set), 13 (the eval runner, the judge, the baseline), 14 (tracing with Langfuse), 15 (model comparison), 16 (chat store: Postgres, migrations), 17 (API: FastAPI, Stop, cancellation), 18 (chat UI: React, assistant-ui, Vite), 19 (sources and details in the chat, the trace link), 20 (rating: thumbs and comment, score in the trace, export, the guide), 21 (setup and README: the nine checks, the clean-copy run).
 - The plan, the product, the architecture and the brief are also Claude Docs (links in `CLAUDE.md`). Every step's status is `done` in
-  both the repository plan and the Claude Docs plan up to step 20.
+  both the repository plan and the Claude Docs plan up to step 20; step 21 too.
 
 ## Starting a step in a fresh session (the default)
 
@@ -62,7 +62,7 @@ Because a new session knows only what is written, anything learned in a step tha
 
 ## Setting up a machine
 
-Not in Git (copy or download): `library/books/` (21 PDFs, 1.1 GB), `library/zim/` (13 ZIM files, 60.7 GB), `library/catalog.toml` (hand-written titles and authors
+Since step 21 **`README.md` is the setup guide** (ten steps, tested on a clean copy); this section is the short form with the sizes. Not in Git (copy or download): `library/books/` (21 PDFs, 1.1 GB), `library/zim/` (13 ZIM files, 60.7 GB), `library/catalog.toml` (hand-written titles and authors
 of those 21 books), `models/bge-m3/` (the embedding model), `models/bge-reranker-v2-m3/` (the reranker, 2.3 GB), `config.toml` (optional). The Qdrant index is rebuilt by `index` (about 5 minutes).
 `library/catalog.auto.json` is a cache that rebuilds itself.
 
@@ -174,6 +174,9 @@ downloaded. Run `uv run pytest` from the project root (not from `tests/`).
     (c) **Found:** a score deleted before Langfuse stored it, or the same id deleted twice, stays in Langfuse although the call says "queued" (a fast press-and-undo can leave a stale score; the database is right). Cause not confirmed.
     (d) UI: `RatingBar` in the footer (thumbs up and down, a comment with its own Save button, a "How to rate" panel); the message id and rating ride in `metadata.custom` next to the answer. `ratings export` gives JSON lines with every passage given to the model (`cited` flag), model, keywords, trace id, comment; turning a thumbs-down into an eval question stays by hand (Claude writes, Ihor checks). 713 Python tests (24 new), 64 UI (12 new). The test chat of the real run was deleted; chats 1 and 6 are Ihor's; his `serve` on 8000 runs old code until restarted (a second server on 8011 was used and stopped).
 21. **Machine state seen on 2026-12-14:** after a restart of the laptop (power cut) Colima, Docker and Ollama were not running: `colima start --cpu 4 --memory 8`, `docker compose up -d`, `ollama serve`. Our Postgres had come up without a published port because `duncan-postgres-1` (another project) held 5432 earlier; at step 16 nothing held it, and `docker compose up -d` recreated our container with `127.0.0.1:5432` (the data volume was kept). Port 5432 on the host is the Colima ssh forward, which is normal. If another project's container takes it again, the busy-port rule below applies.
+22. **Step 21 did this** (lesson 21): (a) `checks.py` has nine checks (`qdrant`, `kiwix`, `postgres`, `ollama`, `models`, `books`, `index`, `schema`, `ui`, plus `tracing` only when `[tracing] enabled`); each asks a real question, never changes anything, and has a hint. `/api/health` uses the same `run_checks` (its own Ollama check was removed). Tests for checks must point Ollama at a closed port too, or they depend on what runs on the laptop.
+    (b) `README.md` is the setup guide: ten steps, stop and start, settings, tracing. No setup script and no download command (story 8.1). (c) **Followed on a clean copy** (throwaway compose project `-p ka_clean`, other ports through an override file and `KA_` variables, real downloads of the model files, one book, one small ZIM): nine `ok`, `index` 31.6 s for 342 passages, `ask` 83 s, `serve` health and page. The copy and its volumes were deleted; Ihor's stack was untouched.
+    (d) **Found: Colima shares only the home folder with its VM**, so a project under `/tmp` gets an empty `library/zim` in Kiwix, which restarts forever; the README and the Kiwix hint say so. Keep any throwaway copy inside the home folder. (e) Not done: see the open items.
 
 ## Standing permissions from Ihor
 
@@ -183,10 +186,10 @@ downloaded. Run `uv run pytest` from the project root (not from `tests/`).
 
 ## Open items and ideas (not decided, not scheduled)
 
-- `knowledge_assistant check` verifies Qdrant, Kiwix and Postgres only; it does not check Ollama, the model files or the index. It could.
+- `check` does not prove the index matches the books (it counts passages), the disk space or the memory (lesson 21).
 - `docs/library/reading-list.md` still says "proposed by Claude, not yet chosen by Ihor"; the ZIM files in it are downloaded.
 - Lessons 3 and 4 keep some "not fixed yet" notes as history (titles in citations were fixed in lesson 5a).
-- The full README with setup steps is plan step 21; the current `README.md` is short.
+- Not tried: installing Homebrew packages, Ollama or Colima from nothing; the 16 GB laptop; a download with resume (`curl -C -`).
 
 ## At the end of a step
 

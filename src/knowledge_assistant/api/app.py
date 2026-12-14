@@ -21,7 +21,7 @@ from knowledge_assistant import scores, tracing
 from knowledge_assistant.answer import ask as answer_steps
 from knowledge_assistant.api import schemas
 from knowledge_assistant.chats.store import ChatStore, ChatStoreError
-from knowledge_assistant.checks import CheckResult, run_checks
+from knowledge_assistant.checks import run_checks
 from knowledge_assistant.config import Settings
 from knowledge_assistant.llm import LLMError, astream_chat, list_models
 from knowledge_assistant.search import Combined, SearchFailed
@@ -128,7 +128,7 @@ def create_app(settings: Settings, search: Search, store: ChatStore, busy_grace_
 
     @app.get("/api/health", response_model=schemas.HealthOut)
     def health():
-        checks = [*run_checks(settings), _check_ollama(settings)]
+        checks = run_checks(settings)  # the same checks as `knowledge_assistant check`
         return schemas.HealthOut(ok=all(c.ok for c in checks), checks=[schemas.CheckOut(**vars(c)) for c in checks])
 
     _serve_the_ui(app, settings.api.ui_dir)  # last: the API routes above are matched first
@@ -165,17 +165,6 @@ def _serve_the_ui(app: FastAPI, ui_dir) -> None:
     def index():
         page = ui_dir / "index.html"
         return FileResponse(page) if page.is_file() else HTMLResponse(UI_NOT_BUILT)
-
-
-def _check_ollama(settings: Settings) -> CheckResult:
-    wanted = settings.ollama.answer_model
-    try:
-        installed = list_models(settings)
-    except LLMError as error:
-        return CheckResult("ollama", False, str(error), "open the Ollama app or run: ollama serve")
-    if not any(name == wanted or name == f"{wanted}:latest" for name in installed):
-        return CheckResult("ollama", False, f"the model '{wanted}' is not installed", f"ollama pull {wanted}")
-    return CheckResult("ollama", True, f"Ollama is running, '{wanted}' is installed ({len(installed)} models)")
 
 
 async def _answer(settings: Settings, search: Search, body: schemas.ChatRequest) -> answer_steps.Answered:

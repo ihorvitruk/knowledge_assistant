@@ -12,10 +12,23 @@ from dataclasses import dataclass
 
 import psycopg
 
+from knowledge_assistant.chats.migrate import MigrationError, read_migrations
 from knowledge_assistant.config import Settings
 
 TIMEOUT_SECONDS = 3
 START_HINT = "start the services with: docker compose up -d"
+KIWIX_HINT = (
+    f"{START_HINT}; if kiwix keeps restarting, read: docker compose logs kiwix "
+    "(it cannot see the ZIM files when the project is outside your home folder: Colima shares only that)"
+)
+OLLAMA_HINT = "start Ollama: open the Ollama app, or run: ollama serve"
+BOOK_SUFFIXES = (".pdf", ".epub", ".docx", ".txt")
+# The files our own code loads from the models folder (embeddings/model.py, rerank/model.py). The embedding
+# model's weights may be either file.
+EMBEDDING_FILES = ("config.json", "tokenizer.json", "sparse_linear.pt")
+EMBEDDING_WEIGHTS = ("model.safetensors", "pytorch_model.bin")
+RERANKER_FILES = ("config.json", "tokenizer.json", "model.safetensors")
+MODEL_FILES_HINT = "download them as the README says (step 3, 'Get the model files for our own code')"
 
 
 @dataclass(frozen=True)
@@ -63,7 +76,7 @@ def check_kiwix(settings: Settings) -> CheckResult:
     try:
         feed = ET.fromstring(_get(f"{base}/catalog/v2/entries?count=1"))
     except (OSError, ET.ParseError) as error:
-        return CheckResult("kiwix", False, _no_answer(base, error), START_HINT)
+        return CheckResult("kiwix", False, _no_answer(base, error), KIWIX_HINT)
 
     served = next(
         (int(element.text) for element in feed.iter() if element.tag.endswith("totalResults")),
@@ -109,5 +122,139 @@ def check_postgres(settings: Settings) -> CheckResult:
     return CheckResult("postgres", True, f"PostgreSQL {row[0]} at {target}")
 
 
+def _ollama_root(settings: Settings) -> str:
+    return settings.ollama.base_url.rstrip("/").removesuffix("/v1")
+
+
+def check_ollama(settings: Settings) -> CheckResult:
+    """Ollama runs, and every model the configuration names is installed."""
+    root = _ollama_root(settings)
+    try:
+        installed = {model["name"] for model in json.loads(_get(f"{root}/api/tags")).get("models", [])}
+    except (OSError, ValueError, AttributeError, KeyError, TypeError) as error:
+        return CheckResult("ollama", False, _no_answer(root, error), OLLAMA_HINT)
+
+    wanted = [settings.ollama.answer_model]
+    if settings.ollama.keywords_model:
+        wanted.append(settings.ollama.keywords_model)
+    # "name" and "name:latest" are the same model.
+    missing = [name for name in wanted if name not in installed and f"{name}:latest" not in installed]
+    if missing:
+        pulls = "; ".join(f"ollama pull {name}" for name in missing)
+        return CheckResult("ollama", False, f"Ollama runs at {root}, but {', '.join(missing)} is not installed", pulls)
+    return CheckResult("ollama", True, f"Ollama at {root} has {', '.join(wanted)}")
+
+
+def _missing_files(folder, names, weights=()) -> list[str]:
+    missing = [name for name in names if not (folder / name).is_file()]
+    if weights and not any((folder / name).is_file() for name in weights):
+        missing.append(" or ".join(weights))
+    return missing
+
+
+def check_model_files(settings: Settings) -> CheckResult:
+    """The embedding model and the reranker are in the models folder (our own code loads them; they are not in Git)."""
+    models = settings.models
+    folders = (
+        ("embedding model", models.dir / models.embedding, EMBEDDING_FILES, EMBEDDING_WEIGHTS),
+        ("reranker", models.dir / models.reranker, RERANKER_FILES, ()),
+    )
+    problems = []
+    for label, folder, names, weights in folders:
+        missing = _missing_files(folder, names, weights)
+        if missing:
+            problems.append(f"{label} {folder} lacks {', '.join(missing)}")
+    if problems:
+        return CheckResult("models", False, "; ".join(problems), MODEL_FILES_HINT)
+    return CheckResult("models", True, f"{models.embedding} and {models.reranker} are in {models.dir}")
+
+
+def check_books(settings: Settings) -> CheckResult:
+    """The books folder holds at least one book we can read."""
+    books_dir = settings.library.books_dir
+    count = sum(1 for path in books_dir.rglob("*") if path.suffix.lower() in BOOK_SUFFIXES) if books_dir.is_dir() else 0
+    if count == 0:
+        return CheckResult(
+            "books", False, f"no books ({', '.join(BOOK_SUFFIXES)}) in {books_dir}", f"put your books in {books_dir}, then run: knowledge_assistant index"
+        )
+    return CheckResult("books", True, f"{count} book files in {books_dir}")
+
+
+def check_index(settings: Settings) -> CheckResult:
+    """The book index exists in Qdrant and holds passages. Asks Qdrant, so it needs Qdrant to run."""
+    from knowledge_assistant.index.qdrant import Qdrant, QdrantError
+
+    name = settings.index.collection
+    try:
+        count = Qdrant(settings.services.qdrant_url, name, timeout=TIMEOUT_SECONDS).count()
+    except QdrantError as error:
+        return CheckResult("index", False, f"cannot ask Qdrant about the index '{name}': {str(error).splitlines()[0]}", START_HINT)
+    if count == 0:
+        return CheckResult("index", False, f"the book index '{name}' is empty or missing", "build it with: uv run knowledge_assistant index")
+    return CheckResult("index", True, f"{count} passages in the index '{name}'")
+
+
+def check_schema(settings: Settings) -> CheckResult:
+    """The chat database has every migration of this copy of the code. Only reads: `chats migrate` applies them."""
+    services = settings.services
+    try:
+        migrations = read_migrations(settings.chats.migrations_dir)
+    except MigrationError as error:
+        return CheckResult("schema", False, str(error), "run the commands from the project root folder")
+    try:
+        with psycopg.connect(
+            host=services.postgres_host,
+            port=services.postgres_port,
+            user=services.postgres_user,
+            password=services.postgres_password.get_secret_value(),
+            dbname=services.postgres_database,
+            connect_timeout=TIMEOUT_SECONDS,
+        ) as connection:
+            exists = connection.execute("SELECT to_regclass('schema_migrations')").fetchone()[0]
+            applied = {row[0] for row in connection.execute("SELECT version FROM schema_migrations")} if exists else set()
+    except psycopg.Error as error:
+        reason = str(error).strip().splitlines()[0] if str(error).strip() else type(error).__name__
+        return CheckResult("schema", False, f"cannot read the chat database: {reason}", START_HINT)
+
+    pending = [migration.name for migration in migrations if migration.version not in applied]
+    if pending:
+        return CheckResult(
+            "schema", False, f"{len(pending)} of {len(migrations)} migrations are not applied: {', '.join(pending)}", "apply them with: uv run knowledge_assistant chats migrate"
+        )
+    return CheckResult("schema", True, f"{len(migrations)} migrations applied")
+
+
+def check_ui(settings: Settings) -> CheckResult:
+    """The chat page is built (`ui/dist/`), so `serve` can show it."""
+    page = settings.api.ui_dir / "index.html"
+    if not page.is_file():
+        return CheckResult("ui", False, f"the chat page is not built: {page} does not exist", "build it with: cd ui && npm install && npm run build")
+    return CheckResult("ui", True, f"the chat page is built in {settings.api.ui_dir}")
+
+
+def check_tracing(settings: Settings) -> CheckResult | None:
+    """Langfuse answers, but only when tracing is turned on (it is optional)."""
+    if not settings.tracing.enabled:
+        return None
+    base = settings.tracing.url.rstrip("/")
+    try:
+        info = json.loads(_get(f"{base}/api/public/health"))
+    except (OSError, ValueError) as error:
+        return CheckResult("tracing", False, _no_answer(base, error), "start it with: docker compose --profile tracing up -d")
+    return CheckResult("tracing", True, f"Langfuse {info.get('version', '?')} ready at {base}")
+
+
 def run_checks(settings: Settings) -> list[CheckResult]:
-    return [check_qdrant(settings), check_kiwix(settings), check_postgres(settings)]
+    results = [
+        check_qdrant(settings),
+        check_kiwix(settings),
+        check_postgres(settings),
+        check_ollama(settings),
+        check_model_files(settings),
+        check_books(settings),
+        check_index(settings),
+        check_schema(settings),
+        check_ui(settings),
+    ]
+    tracing = check_tracing(settings)
+    return results + [tracing] if tracing else results
