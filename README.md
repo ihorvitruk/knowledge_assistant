@@ -12,12 +12,31 @@ sources and the details of each answer, and takes a thumbs up or down. Step 22 i
 
 - A Mac with Apple silicon (the embedding model and the reranker run on its GPU) and enough memory for the
   answer model. The design assumes 48 GB; the default model `ornith:35b` takes about 21.5 GB. A laptop with
-  16 GB cannot run it: choose a smaller model in `config.toml` (`[ollama] answer_model`).
+  16 GB cannot run it: choose a smaller model in `config.toml` (`[ollama] answer_model`). See "Memory" below.
 - About 90 GB of free disk with the full library below (Wikipedia is 49 GB, the answer model 21 GB).
 - [uv](https://docs.astral.sh/uv/) (it installs Python 3.14 itself), [Node.js](https://nodejs.org/) (to build the chat page; Node 26 was used),
   [Ollama](https://ollama.com/), and a Docker runtime with `docker compose` (Colima, installed with
   `brew install colima docker docker-compose`, was used; Docker Desktop should also work but was not tried).
 - Your own books and ZIM files. They are not in Git.
+
+## Memory
+
+The Mac's memory is shared by the GPU and the programs (unified memory). What the stack takes, from the memory budget in
+`docs/architecture/README.md`. Most numbers are estimates; only the ones marked "measured" were measured, and the sum of the
+whole stack was never measured at once.
+
+| What | Memory |
+| --- | --- |
+| macOS and the open apps | 8 to 10 GB (estimate) |
+| The answer model's weights | the model's size: `ornith:35b` 21.5 GB (measured), `qwen3.8:27b` 19.8 GB (measured) |
+| The model's context cache | 2 to 4 GB (estimate) |
+| Embedding model and reranker (our code, on the GPU) | 3 to 4 GB (bge-m3 measured: 2.3 GB) |
+| Qdrant, Kiwix, Postgres (Docker) | about 2.5 GB together (estimate); the Docker VM is set with `colima start --memory 8` |
+| Langfuse, only with tracing | 2.2 to 2.5 GB (measured) |
+
+So everything except the answer model's weights takes about 15 to 20 GB, and the total is 33 to 38 GB with a 18 to 21 GB model.
+A smaller model lowers the second line only: on a 16 GB Mac there is no room left for the rest, so it needs a very small model,
+no tracing, and it will be slow. Not tried on such a machine yet.
 
 ## Set up
 
