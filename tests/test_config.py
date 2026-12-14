@@ -97,3 +97,28 @@ def test_the_settings_of_step_10_have_the_values_of_adr_0005():
     assert settings.models.rerank_max_length == 512
     assert (settings.wiki.passages_per_article, settings.wiki.max_embedded) == (20, 150)
     assert (settings.search.candidates, settings.wiki.passages, settings.search.top) == (30, 30, 8)
+
+
+def test_the_api_listens_on_this_laptop_by_default():
+    assert (load_settings().api.host, load_settings().api.port) == ("127.0.0.1", 8000)
+
+
+@pytest.mark.parametrize("host", ["0.0.0.0", "192.168.1.5", "example.com", ""])
+def test_the_api_refuses_to_listen_on_the_network(monkeypatch, host):
+    monkeypatch.setenv("KA_API__HOST", host)
+
+    with pytest.raises(ValidationError, match="never opened to the network"):
+        load_settings()
+
+
+@pytest.mark.parametrize("host", ["localhost", "::1"])
+def test_the_api_accepts_the_other_names_of_this_laptop(monkeypatch, host):
+    monkeypatch.setenv("KA_API__HOST", host)
+
+    assert load_settings().api.host == host
+
+
+def test_the_port_of_the_api_comes_from_the_environment(monkeypatch):
+    monkeypatch.setenv("KA_API__PORT", "8123")
+
+    assert load_settings().api.port == 8123

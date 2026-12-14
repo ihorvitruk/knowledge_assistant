@@ -94,3 +94,9 @@ secret_key = "sk-lf-local"
 # The chat store in Postgres (plan step 16, ADR 0010). The login is in [services].
 migrations_dir = "migrations"  # numbered SQL files, applied in order the first time the store is opened
 title_characters = 60          # a chat is named after its first question, cut to this many characters
+
+[api]
+# The HTTP API (plan step 17, ADR 0008): `knowledge_assistant serve`. It has no login, so the host
+# must be this laptop: 127.0.0.1, localhost or ::1. Anything else is an error at start.
+host = "127.0.0.1"
+port = 8000

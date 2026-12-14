@@ -156,6 +156,22 @@ class ChatsSettings(Section):
     title_characters: int = Field(60, gt=0)  # a chat is named after its first question, cut to this many characters
 
 
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
+
+
+class ApiSettings(Section):
+    """The HTTP API of `knowledge_assistant serve` (ADR 0008, step 17). It has no login, so it listens on this laptop only."""
+
+    host: str = "127.0.0.1"
+    port: int = Field(8000, ge=1, le=65535)
+
+    @model_validator(mode="after")
+    def host_is_this_laptop(self) -> "ApiSettings":
+        if self.host not in LOOPBACK_HOSTS:
+            raise ValueError(f"host must be one of {', '.join(LOOPBACK_HOSTS)}: the API has no login, so it is never opened to the network")
+        return self
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="KA_",
@@ -175,6 +191,7 @@ class Settings(BaseSettings):
     eval: EvalSettings = Field(default_factory=EvalSettings)
     tracing: TracingSettings = Field(default_factory=TracingSettings)
     chats: ChatsSettings = Field(default_factory=ChatsSettings)
+    api: ApiSettings = Field(default_factory=ApiSettings)
 
     @classmethod
     def settings_customise_sources(

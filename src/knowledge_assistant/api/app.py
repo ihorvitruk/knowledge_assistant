@@ -1,0 +1,156 @@
+"""The HTTP API over the pipeline (ADR 0008, step 17).
+
+`POST /api/chat` answers one question and returns the whole answer as JSON. It takes 60 to 120 seconds, so the
+request can be cancelled: when the client goes away (the chat's Stop button), the work is cancelled, and the
+connection to Ollama is closed, which stops the model. Only one question is answered at a time: the model and the
+GPU are shared, so a second one at the same moment would make both slower, and it gets "429 busy" at once.
+
+The models, Qdrant and Postgres are opened once, by `server.py`, and given here; the tests give fakes.
+"""
+
+import asyncio
+import contextlib
+from collections.abc import Callable
+
+import psycopg
+from fastapi import FastAPI, HTTPException, Request, Response
+
+from knowledge_assistant import tracing
+from knowledge_assistant.answer import ask as answer_steps
+from knowledge_assistant.api import schemas
+from knowledge_assistant.chats.store import ChatStore, ChatStoreError
+from knowledge_assistant.checks import CheckResult, run_checks
+from knowledge_assistant.config import Settings
+from knowledge_assistant.llm import LLMError, astream_chat, list_models
+from knowledge_assistant.search import Combined, SearchFailed
+
+Search = Callable[[str, int, str | None], Combined]  # (question, top, keywords) -> the ranked passages
+DISCONNECT_POLL_SECONDS = 0.25
+BUSY_GRACE_SECONDS = 2.0  # a question right after a Stop may arrive before the server has seen the Stop
+STATUS_CLIENT_CLOSED = 499  # nobody reads this one: the client is gone (nginx's name for it)
+
+
+def create_app(settings: Settings, search: Search, store: ChatStore, busy_grace_seconds: float = BUSY_GRACE_SECONDS) -> FastAPI:
+    app = FastAPI(title="Knowledge Assistant", description="Answers from the books and offline Wikipedia, with sources.")
+    state = {"busy": False}
+
+    def stored(call, *args):
+        """A call into the chat store, as plain words when it fails."""
+        try:
+            return call(*args)
+        except (ChatStoreError, psycopg.Error) as error:
+            raise HTTPException(503, f"the chat store does not work: {error}") from error
+
+    @app.post("/api/chat", response_model=schemas.ChatReply)
+    async def ask(body: schemas.ChatRequest, request: Request):
+        if body.chat_id is not None and await asyncio.to_thread(stored, store.get_chat, body.chat_id) is None:
+            raise HTTPException(404, f"there is no chat {body.chat_id}")
+        waited = 0.0
+        while state["busy"] and waited < busy_grace_seconds:
+            await asyncio.sleep(DISCONNECT_POLL_SECONDS / 5)
+            waited += DISCONNECT_POLL_SECONDS / 5
+        if state["busy"]:
+            raise HTTPException(429, "another question is being answered; wait for it or stop it")
+        state["busy"] = True
+        try:
+            work = asyncio.create_task(_answer(settings, search, body))
+            answered = await _until_the_client_leaves(request, work)
+            if answered is None:
+                return Response(status_code=STATUS_CLIENT_CLOSED)
+        finally:
+            state["busy"] = False
+        return await asyncio.to_thread(stored, _save, store, body, answered)
+
+    @app.get("/api/chats", response_model=list[schemas.ChatSummaryOut])
+    def chats():
+        return stored(store.list_chats)
+
+    @app.get("/api/chats/{chat_id}", response_model=schemas.ChatOut)
+    def chat(chat_id: int):
+        found = stored(store.get_chat, chat_id)
+        if found is None:
+            raise HTTPException(404, f"there is no chat {chat_id}")
+        return found
+
+    @app.delete("/api/chats/{chat_id}", status_code=204)
+    def delete_chat(chat_id: int):
+        if not stored(store.delete_chat, chat_id):
+            raise HTTPException(404, f"there is no chat {chat_id}")
+
+    @app.get("/api/models", response_model=schemas.ModelsOut)
+    def models():
+        try:
+            return schemas.ModelsOut(default=settings.ollama.answer_model, models=list_models(settings))
+        except LLMError as error:
+            raise HTTPException(502, str(error)) from error
+
+    @app.get("/api/health", response_model=schemas.HealthOut)
+    def health():
+        checks = [*run_checks(settings), _check_ollama(settings)]
+        return schemas.HealthOut(ok=all(c.ok for c in checks), checks=[schemas.CheckOut(**vars(c)) for c in checks])
+
+    return app
+
+
+def _check_ollama(settings: Settings) -> CheckResult:
+    wanted = settings.ollama.answer_model
+    try:
+        installed = list_models(settings)
+    except LLMError as error:
+        return CheckResult("ollama", False, str(error), "open the Ollama app or run: ollama serve")
+    if not any(name == wanted or name == f"{wanted}:latest" for name in installed):
+        return CheckResult("ollama", False, f"the model '{wanted}' is not installed", f"ollama pull {wanted}")
+    return CheckResult("ollama", True, f"Ollama is running, '{wanted}' is installed ({len(installed)} models)")
+
+
+async def _answer(settings: Settings, search: Search, body: schemas.ChatRequest) -> answer_steps.Answered:
+    """Search, then write the answer. The search runs in a thread and cannot be interrupted; the model can."""
+    model = body.model or settings.ollama.answer_model
+    writer = settings.model_copy(update={"ollama": settings.ollama.model_copy(update={"answer_model": model})})
+    top = body.top or settings.search.top
+    # One trace for the whole question, like `ask` (step 14).
+    with tracing.span("ask", input=body.question, trace_name="ask", tags=["ask", "rag"], environment="chat") as step:
+        try:
+            found = await asyncio.to_thread(search, body.question, top, None)
+        except SearchFailed as error:
+            raise HTTPException(502, str(error)) from error
+        prompt = answer_steps.prepare(body.question, found)
+        try:
+            generation = await astream_chat(writer, prompt.messages, thinking=body.thinking)
+        except LLMError as error:
+            raise HTTPException(502, str(error)) from error
+        answered = answer_steps.finish(model, found, prompt, generation)
+        step.output(answered.text)
+        step.metadata(cited=answered.citations.cited, unknown_citations=answered.citations.unknown, keywords=found.keywords)
+        return answered
+
+
+async def _until_the_client_leaves(request: Request, work: asyncio.Task):
+    """Wait for `work`. If the client disconnects first, cancel it and return None."""
+    try:
+        while True:
+            done, _ = await asyncio.wait({work}, timeout=DISCONNECT_POLL_SECONDS)
+            if done:
+                return work.result()
+            if await request.is_disconnected():
+                return None
+    finally:
+        if not work.done():
+            work.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await work
+
+
+def _save(store: ChatStore, body: schemas.ChatRequest, answered: answer_steps.Answered) -> schemas.ChatReply:
+    """Save the question and its answer, in a new chat unless `chat_id` is given, and return both as saved."""
+    if body.chat_id is None:
+        chat_id = store.start_chat(body.question)
+    else:
+        chat_id = body.chat_id
+        store.add_question(chat_id, body.question)
+    store.add_answer(chat_id, answered.text, answered.details)
+    chat = store.get_chat(chat_id)
+    question, answer = chat.messages[-2], chat.messages[-1]
+    return schemas.ChatReply.model_validate(
+        {"chat_id": chat_id, "title": chat.title, "question": question, "answer": answer}, from_attributes=True
+    )

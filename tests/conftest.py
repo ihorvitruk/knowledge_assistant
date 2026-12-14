@@ -115,11 +115,11 @@ def fake_ollama():
 
     `chat_status` and `chat_error` make the chat endpoint fail; `loaded` is the
     list of models that `/api/ps` reports; `replies` are the answers to chats that are not
-    streamed, one after another (the last one repeats).
+    streamed, one after another (the last one repeats); `installed` are the names `/api/tags` lists.
     """
     servers: list[ThreadingHTTPServer] = []
 
-    def start(*, chunks=(), chat_status=200, chat_error="", loaded=(), replies=()) -> FakeOllama:
+    def start(*, chunks=(), chat_status=200, chat_error="", loaded=(), replies=(), installed=()) -> FakeOllama:
         fake = FakeOllama(base_url="")
         remaining = list(replies)
 
@@ -172,8 +172,9 @@ def fake_ollama():
                 self.wfile.write(b"data: [DONE]\n\n")
 
             def do_GET(self):
-                if self.path == "/api/ps":
-                    data = json.dumps({"models": list(loaded)}).encode()
+                if self.path in ("/api/ps", "/api/tags"):
+                    models = loaded if self.path == "/api/ps" else [{"name": name} for name in installed]
+                    data = json.dumps({"models": list(models)}).encode()
                     self.send_response(200)
                     self.send_header("Content-Type", "application/json")
                     self.send_header("Content-Length", str(len(data)))

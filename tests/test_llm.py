@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 from conftest import chat_chunk, usage_chunk
 
@@ -6,8 +8,10 @@ from knowledge_assistant.llm import (
     Generation,
     LLMError,
     LoadedModel,
+    astream_chat,
     chat_json,
     format_stats,
+    list_models,
     load_model,
     loaded_model_info,
     stream_chat,
@@ -333,3 +337,43 @@ def test_the_request_is_plain_exact_and_without_thinking(fake_ollama):
 def test_a_json_chat_with_ollama_not_running_gives_a_clear_error(free_port):
     with pytest.raises(LLMError, match="Ollama"):
         chat_json(settings_for(f"http://127.0.0.1:{free_port}/v1"), "s", "u")
+
+
+# --- the cancellable stream of the API (step 17) -------------------------------
+
+
+def test_the_async_stream_gives_the_same_answer_and_numbers_as_the_blocking_one(fake_ollama):
+    server = fake_ollama(chunks=[chat_chunk("", "hmm"), chat_chunk("Hello"), chat_chunk(" there"), usage_chunk(5, 2, cached=3)])
+    settings = settings_for(server.base_url)
+    pieces: list[str] = []
+
+    blocking = stream_chat(settings, MESSAGES, clock=scripted_clock(0.0, 0.5, 1.0, 1.5, 2.0))
+    streamed = asyncio.run(astream_chat(settings, MESSAGES, on_text=pieces.append, clock=scripted_clock(0.0, 0.5, 1.0, 1.5, 2.0)))
+
+    assert streamed == blocking
+    assert pieces == ["Hello", " there"]
+    assert (streamed.text, streamed.prompt_tokens, streamed.cached_prompt_tokens, streamed.thinking_characters) == ("Hello there", 5, 3, 3)
+
+
+def test_the_async_stream_passes_the_thinking_level_on(fake_ollama):
+    server = fake_ollama(chunks=[chat_chunk("Hi"), usage_chunk(5, 1)])
+
+    asyncio.run(astream_chat(settings_for(server.base_url), MESSAGES, thinking="none"))
+
+    assert server.requests[-1]["reasoning_effort"] == "none"
+
+
+def test_the_async_stream_says_what_to_do_when_ollama_is_not_running(free_port):
+    with pytest.raises(LLMError, match="ollama serve"):
+        asyncio.run(astream_chat(settings_for(f"http://127.0.0.1:{free_port}/v1"), MESSAGES))
+
+
+def test_the_installed_models_are_listed_by_name(fake_ollama):
+    server = fake_ollama(installed=["b:1", "a:2"])
+
+    assert list_models(settings_for(server.base_url)) == ["a:2", "b:1"]
+
+
+def test_listing_the_models_says_what_to_do_when_ollama_is_not_running(free_port):
+    with pytest.raises(LLMError, match="ollama serve"):
+        list_models(settings_for(f"http://127.0.0.1:{free_port}/v1"))

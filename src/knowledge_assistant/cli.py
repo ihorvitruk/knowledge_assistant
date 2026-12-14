@@ -44,7 +44,7 @@ from knowledge_assistant.wiki import report as wiki_report
 from knowledge_assistant.search import report as search_report
 from knowledge_assistant.search import combined_report
 from knowledge_assistant.search import Combined, SearchFailed, search_all, search_books
-from knowledge_assistant.answer import build_messages, check_citations, sources_from
+from knowledge_assistant.answer import ask as answer_steps
 from knowledge_assistant.answer import report as answer_report
 from knowledge_assistant.index.qdrant import MODES
 from knowledge_assistant.llm import LLMError, chat_json, format_stats, loaded_model_info, stream_chat
@@ -173,6 +173,8 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="ID",
         help="save into this chat instead of a new one (implies --save); the model does not see its earlier messages",
     )
+    serve = commands.add_parser("serve", help="start the HTTP API for the chat (step 17); it listens on this laptop only")
+    serve.add_argument("--port", type=int, help="the port ([api] port, 8000)")
     chats = commands.add_parser("chats", help="the saved chats in Postgres")
     chats_commands = chats.add_subparsers(dest="chats_command", metavar="command", required=True)
     chats_commands.add_parser("migrate", help="apply the numbered SQL files the database has not seen")
@@ -966,6 +968,17 @@ def run_chats(args) -> int:
     return run_chats_command(args, settings)
 
 
+def run_serve(port: int | None) -> int:
+    settings = read_settings()
+    if settings is None:
+        return EXIT_USAGE
+    if port is not None:
+        settings = settings.model_copy(update={"api": settings.api.model_copy(update={"port": port})})
+    from knowledge_assistant.api.server import serve  # fastapi and uvicorn are loaded only for this command
+
+    return serve(settings, _load_search)
+
+
 def _open_chat_store(settings: Settings, save: bool, chat_id: int | None):
     """The store for `ask --save`, opened before the model is asked so a stopped Postgres costs no wait.
 
@@ -1056,7 +1069,8 @@ def _ask(
     if searched is None:
         return EXIT_FAILED
     found, model_seconds = searched
-    sources = sources_from(found.results)
+    prompt = answer_steps.prepare(question, found)
+    sources = prompt.sources
     print(
         f"search: {len(sources)} passages from the books and Wikipedia in {found.seconds['total']:.1f} s "
         f"(models loaded in {model_seconds:.1f} s); keywords for Wikipedia: {found.keywords}",
@@ -1065,12 +1079,13 @@ def _ask(
     for note in found.notes:
         print(f"note: {note}", file=sys.stderr)
 
-    generation = _stream_to_stdout(settings, build_messages(question, sources), thinking)
+    generation = _stream_to_stdout(settings, prompt.messages, thinking)
     if generation is None:
         return EXIT_FAILED
     print()
 
-    checked = check_citations(generation.text, len(sources))
+    answered = answer_steps.finish(settings.ollama.answer_model, found, prompt, generation)
+    checked = answered.citations
     step.output(generation.text)
     step.metadata(cited=sorted(checked.cited), unknown_citations=sorted(checked.unknown), keywords=found.keywords)
     if checked.cited:
@@ -1086,10 +1101,7 @@ def _ask(
     _print_numbers(settings, generation)
     if store is None:
         return EXIT_OK
-    details = chat_record.answer_details(
-        settings.ollama.answer_model, found, sources, checked.cited, checked.unknown, generation
-    )
-    return _save_answer(store, chat_id, question, generation.text, details)
+    return _save_answer(store, chat_id, question, generation.text, answered.details)
 
 
 def _default_source(argv: list[str]) -> list[str]:
@@ -1131,6 +1143,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return ask_model(args.question, args.no_search, args.thinking, args.top, args.full, args.save, args.chat)
     if args.command == "chats":
         return run_chats(args)
+    if args.command == "serve":
+        return run_serve(args.port)
     if args.command == "eval":
         from knowledge_assistant.evals.command import run_eval_command
 

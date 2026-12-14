@@ -78,19 +78,89 @@ def stream_chat(
     """
     with tracing.span(trace_name, kind="generation", model=settings.ollama.answer_model, input=messages) as step:
         generation = _stream_chat(settings, messages, thinking, on_text, clock)
-        step.output(generation.text)
-        step.usage(prompt_tokens=generation.prompt_tokens, completion_tokens=generation.completion_tokens)
-        step.first_token_after(generation.seconds_to_first_token)
-        step.metadata(
-            reasoning_effort=thinking,
-            thinking_characters=generation.thinking_characters,
-            cached_prompt_tokens=generation.cached_prompt_tokens,
-            seconds_total=round(generation.seconds_total, 2),
-            seconds_to_first_token=generation.seconds_to_first_token and round(generation.seconds_to_first_token, 2),
-            seconds_to_first_answer_token=generation.seconds_to_first_answer_token
-            and round(generation.seconds_to_first_answer_token, 2),
-        )
+        _trace_generation(step, generation, thinking)
         return generation
+
+
+def _trace_generation(step, generation: Generation, thinking: str | None) -> None:
+    step.output(generation.text)
+    step.usage(prompt_tokens=generation.prompt_tokens, completion_tokens=generation.completion_tokens)
+    step.first_token_after(generation.seconds_to_first_token)
+    step.metadata(
+        reasoning_effort=thinking,
+        thinking_characters=generation.thinking_characters,
+        cached_prompt_tokens=generation.cached_prompt_tokens,
+        seconds_total=round(generation.seconds_total, 2),
+        seconds_to_first_token=generation.seconds_to_first_token and round(generation.seconds_to_first_token, 2),
+        seconds_to_first_answer_token=generation.seconds_to_first_answer_token
+        and round(generation.seconds_to_first_answer_token, 2),
+    )
+
+
+class _Reader:
+    """Collects the chunks of one streamed answer: the text, the first-token times and the usage numbers.
+
+    The synchronous `stream_chat` (the command line, the evals) and the asynchronous `astream_chat` (the API,
+    which must be cancellable) read the same chunks, so the counting lives here once.
+    """
+
+    def __init__(self, on_text: Callable[[str], None] | None, clock: Callable[[], float]):
+        self._on_text = on_text
+        self._clock = clock
+        self._start = clock()
+        self.text = ""
+        self.thinking_characters = 0
+        self.first_token = self.first_answer_token = None
+        self.prompt_tokens = self.cached_tokens = self.completion_tokens = None
+
+    def feed(self, chunk) -> None:
+        if chunk.usage is not None:
+            self.prompt_tokens = chunk.usage.prompt_tokens
+            self.completion_tokens = chunk.usage.completion_tokens
+            details = chunk.usage.prompt_tokens_details
+            self.cached_tokens = details.cached_tokens if details else None
+        if not chunk.choices:
+            return
+
+        delta = chunk.choices[0].delta
+        thought = getattr(delta, "reasoning", None) or getattr(delta, "reasoning_content", None)
+        piece = delta.content
+        if not thought and not piece:
+            return
+
+        now = self._clock() - self._start
+        if self.first_token is None:
+            self.first_token = now
+        if thought:
+            self.thinking_characters += len(thought)
+        if piece:
+            if self.first_answer_token is None:
+                self.first_answer_token = now
+            self.text += piece
+            if self._on_text:
+                self._on_text(piece)
+
+    def generation(self) -> Generation:
+        return Generation(
+            text=self.text,
+            thinking_characters=self.thinking_characters,
+            prompt_tokens=self.prompt_tokens,
+            cached_prompt_tokens=self.cached_tokens,
+            completion_tokens=self.completion_tokens,
+            seconds_to_first_token=self.first_token,
+            seconds_to_first_answer_token=self.first_answer_token,
+            seconds_total=self._clock() - self._start,
+        )
+
+
+def _request(settings: Settings, messages: list[dict], thinking: str | None) -> dict:
+    return {
+        "model": settings.ollama.answer_model,
+        "messages": messages,
+        "stream": True,
+        "stream_options": {"include_usage": True},
+        "extra_body": {"reasoning_effort": thinking} if thinking else None,
+    }
 
 
 def _stream_chat(
@@ -100,60 +170,43 @@ def _stream_chat(
     on_text: Callable[[str], None] | None,
     clock: Callable[[], float],
 ) -> Generation:
-    ollama = settings.ollama
-    client = _client(settings)
-    extra_body = {"reasoning_effort": thinking} if thinking else None
-
-    text = ""
-    thinking_characters = 0
-    first_token = first_answer_token = None
-    prompt_tokens = cached_tokens = completion_tokens = None
-
-    start = clock()
+    reader = _Reader(on_text, clock)
     with _translate_errors(settings):
-        stream = client.chat.completions.create(
-            model=ollama.answer_model,
-            messages=messages,
-            stream=True,
-            stream_options={"include_usage": True},
-            extra_body=extra_body,
-        )
-        for chunk in stream:
-            if chunk.usage is not None:
-                prompt_tokens = chunk.usage.prompt_tokens
-                completion_tokens = chunk.usage.completion_tokens
-                details = chunk.usage.prompt_tokens_details
-                cached_tokens = details.cached_tokens if details else None
-            if not chunk.choices:
-                continue
+        for chunk in _client(settings).chat.completions.create(**_request(settings, messages, thinking)):
+            reader.feed(chunk)
+    return reader.generation()
 
-            delta = chunk.choices[0].delta
-            thought = getattr(delta, "reasoning", None) or getattr(delta, "reasoning_content", None)
-            piece = delta.content
-            if not thought and not piece:
-                continue
 
-            now = clock() - start
-            if first_token is None:
-                first_token = now
-            if thought:
-                thinking_characters += len(thought)
-            if piece:
-                if first_answer_token is None:
-                    first_answer_token = now
-                text += piece
-                if on_text:
-                    on_text(piece)
-    return Generation(
-        text=text,
-        thinking_characters=thinking_characters,
-        prompt_tokens=prompt_tokens,
-        cached_prompt_tokens=cached_tokens,
-        completion_tokens=completion_tokens,
-        seconds_to_first_token=first_token,
-        seconds_to_first_answer_token=first_answer_token,
-        seconds_total=clock() - start,
-    )
+async def astream_chat(
+    settings: Settings,
+    messages: list[dict],
+    *,
+    thinking: str | None = None,
+    on_text: Callable[[str], None] | None = None,
+    clock: Callable[[], float] = time.perf_counter,
+    trace_name: str = "answer",
+) -> Generation:
+    """`stream_chat` for the API: the same call and the same numbers, but it can be cancelled (step 17).
+
+    Cancel the asyncio task that awaits it and the connection to Ollama is closed, so the model stops. This works
+    at any moment, also during the long wait for the first token. A blocking call in a thread cannot do that:
+    closing its client from another thread does not wake the thread that waits for the answer (measured).
+    """
+    with tracing.span(trace_name, kind="generation", model=settings.ollama.answer_model, input=messages) as step:
+        reader = _Reader(on_text, clock)
+        async with _async_client(settings) as client:
+            with _translate_errors(settings):
+                stream = await client.chat.completions.create(**_request(settings, messages, thinking))
+                async for chunk in stream:
+                    reader.feed(chunk)
+        generation = reader.generation()
+        _trace_generation(step, generation, thinking)
+        return generation
+
+
+def _async_client(settings: Settings) -> openai.AsyncOpenAI:
+    ollama = settings.ollama
+    return openai.AsyncOpenAI(base_url=ollama.base_url, api_key="ollama", timeout=ollama.timeout_seconds, max_retries=0)
 
 
 def _client(settings: Settings, base_url: str | None = None, api_key: str | None = None) -> openai.OpenAI:
@@ -271,6 +324,20 @@ def loaded_model_info(settings: Settings) -> LoadedModel | None:
                 runner=model.get("runner"),
             )
     return None
+
+
+def list_models(settings: Settings) -> list[str]:
+    """The names of the models installed in Ollama (its own `/api/tags`, for the model picker of story 4.4).
+
+    Raises LLMError when Ollama cannot be reached.
+    """
+    root = settings.ollama.base_url.rstrip("/").removesuffix("/v1")
+    try:
+        with urllib.request.urlopen(f"{root}/api/tags", timeout=DIAGNOSTIC_TIMEOUT_SECONDS) as reply:
+            models = json.load(reply).get("models", [])
+        return sorted(model["name"] for model in models)
+    except (OSError, ValueError, AttributeError, KeyError, TypeError) as error:
+        raise LLMError(f"cannot list the models of Ollama at {root}: {error}. Is it running? Open the Ollama app or run: ollama serve") from error
 
 
 def _native_post(settings: Settings, payload: dict) -> dict:
