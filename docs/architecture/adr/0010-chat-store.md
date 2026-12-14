@@ -32,3 +32,11 @@ A, Postgres in Docker, one server with a separate database for our chats.
 - Alembic or an ORM can be added later; V1 keeps SQL visible, as the brief asks for no hidden logic.
 - If ADR 0011 drops Langfuse for a tool without Postgres, this ADR still stands: Postgres stays for
   the chats.
+
+## Update, step 16
+
+- The store uses psycopg's **synchronous** API, not the async one named above: the whole answer path (search, reranker,
+  model stream) is synchronous and threaded, so an async store would only add a second style of code. FastAPI (step 17)
+  runs plain `def` endpoints in a thread pool, which works with it. If streaming (V1.1) needs async, the store's SQL stays.
+- `ratings` is not in `0001_chats.sql`: step 20 adds it as `0002`, the first real use of a migration on live data.
+- The store opens a short connection for each call and holds no pool; one writer at a time is the use case.

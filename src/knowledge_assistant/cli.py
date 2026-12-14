@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from importlib.metadata import version
 
+import psycopg
 from pydantic import BaseModel, ValidationError
 
 from knowledge_assistant import tracing
@@ -26,6 +27,9 @@ from knowledge_assistant.books import (
 from knowledge_assistant.books.titles import fill as fill_titles
 from knowledge_assistant.books.titles import pending as pending_titles
 from knowledge_assistant.books import report as books_report
+from knowledge_assistant.chats import record as chat_record
+from knowledge_assistant.chats.command import run_chats_command
+from knowledge_assistant.chats.store import ChatStoreError, open_store
 from knowledge_assistant.checks import run_checks
 from knowledge_assistant.config import CONFIG_FILE, Settings, load_settings
 from knowledge_assistant.index import Qdrant, QdrantError, Result
@@ -158,6 +162,26 @@ def build_parser() -> argparse.ArgumentParser:
         help="how much the model thinks before it answers: none, low, medium, ... "
         "(the model's own default if left out)",
     )
+    ask.add_argument(
+        "--save",
+        action="store_true",
+        help="save the question and the answer, with its sources and details, as a new chat in Postgres",
+    )
+    ask.add_argument(
+        "--chat",
+        type=int,
+        metavar="ID",
+        help="save into this chat instead of a new one (implies --save); the model does not see its earlier messages",
+    )
+    chats = commands.add_parser("chats", help="the saved chats in Postgres")
+    chats_commands = chats.add_subparsers(dest="chats_command", metavar="command", required=True)
+    chats_commands.add_parser("migrate", help="apply the numbered SQL files the database has not seen")
+    chats_commands.add_parser("list", help="list the chats, the one used last first")
+    chats_show = chats_commands.add_parser("show", help="print a chat with its answers, sources and details")
+    chats_show.add_argument("id", type=int)
+    chats_show.add_argument("--full", action="store_true", help="print the whole answers, not the start")
+    chats_delete = chats_commands.add_parser("delete", help="delete a chat with its messages")
+    chats_delete.add_argument("id", type=int)
     _eval_parser(commands)
     return parser
 
@@ -935,19 +959,78 @@ def _print_numbers(settings: Settings, generation) -> None:
         print(line, file=sys.stderr)
 
 
-def ask_model(question: str, no_search: bool, thinking: str | None, top: int | None = None, full: bool = False) -> int:
+def run_chats(args) -> int:
     settings = read_settings()
     if settings is None:
         return EXIT_USAGE
+    return run_chats_command(args, settings)
+
+
+def _open_chat_store(settings: Settings, save: bool, chat_id: int | None):
+    """The store for `ask --save`, opened before the model is asked so a stopped Postgres costs no wait.
+
+    Returns (store, True) when saving is not wanted (store None) or the store is open; (None, False) after printing why not.
+    """
+    if not (save or chat_id is not None):
+        return None, True
+    try:
+        store = open_store(settings)
+        if chat_id is not None and store.get_chat(chat_id) is None:
+            print(f"knowledge_assistant: there is no chat {chat_id}", file=sys.stderr)
+            return None, False
+        return store, True
+    except ChatStoreError as error:
+        print(f"knowledge_assistant: {error}", file=sys.stderr)
+        return None, False
+
+
+def _save_answer(store, chat_id: int | None, question: str, answer: str, details) -> int:
+    """Save one question and its answer; into a new chat unless `chat_id` is given. Returns 0, or 1 after printing the error."""
+    try:
+        if chat_id is None:
+            chat_id = store.start_chat(question)
+        else:
+            store.add_question(chat_id, question)
+        store.add_answer(chat_id, answer, details)
+    except (ChatStoreError, psycopg.Error) as error:
+        print(f"knowledge_assistant: the answer was not saved: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    print(f"saved in chat {chat_id}", file=sys.stderr)
+    return EXIT_OK
+
+
+def ask_model(
+    question: str,
+    no_search: bool,
+    thinking: str | None,
+    top: int | None = None,
+    full: bool = False,
+    save: bool = False,
+    chat_id: int | None = None,
+) -> int:
+    settings = read_settings()
+    if settings is None:
+        return EXIT_USAGE
+    store, opened = _open_chat_store(settings, save, chat_id)
+    if not opened:
+        return EXIT_FAILED
     # One trace for the whole question (step 14); the steps of the search, the prompt and the model are inside it.
     with tracing.span(
         "ask", input=question, trace_name="ask", tags=["ask", "no_search" if no_search else "rag"], environment="chat"
     ) as step:  # fmt: skip
-        return _ask(settings, step, question, no_search, thinking, top, full)
+        return _ask(settings, step, question, no_search, thinking, top, full, store, chat_id)
 
 
 def _ask(
-    settings: Settings, step, question: str, no_search: bool, thinking: str | None, top: int | None, full: bool
+    settings: Settings,
+    step,
+    question: str,
+    no_search: bool,
+    thinking: str | None,
+    top: int | None,
+    full: bool,
+    store=None,
+    chat_id: int | None = None,
 ) -> int:
     if no_search:
         generation = _stream_to_stdout(settings, [{"role": "user", "content": question}], thinking)
@@ -956,7 +1039,10 @@ def _ask(
         step.output(generation.text)
         print()
         _print_numbers(settings, generation)
-        return EXIT_OK
+        if store is None:
+            return EXIT_OK
+        details = chat_record.answer_details_without_search(settings.ollama.answer_model, generation)
+        return _save_answer(store, chat_id, question, generation.text, details)
 
     if not question.strip():
         print("knowledge_assistant: the question is empty", file=sys.stderr)
@@ -998,7 +1084,12 @@ def _ask(
     for number in checked.unknown:
         print(f"knowledge_assistant: the answer cites [{number}], a passage that was not given", file=sys.stderr)
     _print_numbers(settings, generation)
-    return EXIT_OK
+    if store is None:
+        return EXIT_OK
+    details = chat_record.answer_details(
+        settings.ollama.answer_model, found, sources, checked.cited, checked.unknown, generation
+    )
+    return _save_answer(store, chat_id, question, generation.text, details)
 
 
 def _default_source(argv: list[str]) -> list[str]:
@@ -1037,7 +1128,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "embed":
         return embed_texts(args.texts, args.bench)
     if args.command == "ask":
-        return ask_model(args.question, args.no_search, args.thinking, args.top, args.full)
+        return ask_model(args.question, args.no_search, args.thinking, args.top, args.full, args.save, args.chat)
+    if args.command == "chats":
+        return run_chats(args)
     if args.command == "eval":
         from knowledge_assistant.evals.command import run_eval_command
 

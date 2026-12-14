@@ -89,3 +89,8 @@ enabled = false
 url = "http://localhost:3000"
 public_key = "pk-lf-local"
 secret_key = "sk-lf-local"
+
+[chats]
+# The chat store in Postgres (plan step 16, ADR 0010). The login is in [services].
+migrations_dir = "migrations"  # numbered SQL files, applied in order the first time the store is opened
+title_characters = 60          # a chat is named after its first question, cut to this many characters

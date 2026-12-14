@@ -149,6 +149,13 @@ class TracingSettings(Section):
     secret_key: SecretStr = SecretStr("sk-lf-local")
 
 
+class ChatsSettings(Section):
+    """The chat store in Postgres (ADR 0010, step 16). The login and the address are in `services`."""
+
+    migrations_dir: Path = Path("migrations")  # numbered SQL files, applied in order the first time the store is opened
+    title_characters: int = Field(60, gt=0)  # a chat is named after its first question, cut to this many characters
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="KA_",
@@ -167,6 +174,7 @@ class Settings(BaseSettings):
     services: ServicesSettings = Field(default_factory=ServicesSettings)
     eval: EvalSettings = Field(default_factory=EvalSettings)
     tracing: TracingSettings = Field(default_factory=TracingSettings)
+    chats: ChatsSettings = Field(default_factory=ChatsSettings)
 
     @classmethod
     def settings_customise_sources(

@@ -4,22 +4,23 @@ For a new session: read this file after `CLAUDE.md`. It holds what a session nee
 lessons or the ADRs: the state, the way of working, how to set up a machine, and what earlier steps found that later
 steps must use. Keep it current: at the end of every step, update the status and the findings (see "At the end of a step").
 
-Last updated: 2026-12-14, after step 15 (not yet committed when this was written; the commit is `Step 15: model comparison`; Ihor confirmed the check).
+Last updated: 2026-12-14, after step 16 (not yet committed when this was written; the commit is `Step 16: chat store`; Ihor confirmed the check). Step 15 is committed (`Step 15: model comparison`).
 
 ## Where we are
 
-- Steps 0 to 15 and 5.1 are done; step 15 (model comparison) is done. **The next step is 16: "Chat store"** (plan table in `docs/plan/README.md`; story 4.3, ADR 0010).
+- Steps 0 to 15 and 5.1 are done; step 16 (chat store) is done. **The next step is 17: "API"** (plan table in `docs/plan/README.md`; stories 4.1, 4.3, 4.4, ADR 0008).
   The answer path (steps 0 to 11) works, step 12 wrote the evals lesson and the reference set (`evals/`), and step 13 built `eval` and saved the first baseline (`evals/baseline/`).
-- 586 tests pass (`uv run pytest -q`, from the project root).
+- 629 tests pass (`uv run pytest -q`, from the project root).
 - What works now, as commands (`uv run knowledge_assistant <command>`): `config`, `check`, `catalog [--fill]`, `books --dry-run`,
   `passages`, `embed`, `index`, `search "..."` (books and Wikipedia ranked together by the reranker), `search books "..."`, `zims`, `keywords "..."`, `search wiki "..."`,
   `ask "..."` (the answer with `[n]` citations and the sources under it; `--top N`, `--full`, `--thinking LEVEL`), `ask --no-search "..."` (the model alone),
-  `eval run|judge|report|compare|accept|judge-check` (the eval runner, lesson 13; `evals/README.md` has the short form), `eval models --models a,b` (speed, memory and keywords of each model, lesson 15).
+  `eval run|judge|report|compare|accept|judge-check` (the eval runner, lesson 13; `evals/README.md` has the short form), `eval models --models a,b` (speed, memory and keywords of each model, lesson 15),
+  `ask --save "..."` (also saves the question, answer, sources and details as a new chat in Postgres; `--chat ID` adds to a chat), `chats migrate|list|show ID|delete ID` (lesson 16).
   Tracing is off by default: `docker compose --profile tracing up -d` starts Langfuse (http://localhost:3000, login `local@localhost.localdomain` / `knowledge-assistant`), `KA_TRACING__ENABLED=true` (or `[tracing] enabled = true`) makes `ask`, `search` and `eval` leave traces (lesson 14).
 - Lessons for each step are in `docs/lessons/` (`NN-name.md` in English, `NN-name.uk.md` in Ukrainian). The latest are the best
-  description of how the code works: 06 (index), 07 (hybrid book search), 08 (Wikipedia search), 09 (keywords), 10 (the reranker and the combined search), 11 (the answer: prompt, citations, sources), 12 (evals: the theory and the reference set), 13 (the eval runner, the judge, the baseline), 14 (tracing with Langfuse), 15 (model comparison).
+  description of how the code works: 06 (index), 07 (hybrid book search), 08 (Wikipedia search), 09 (keywords), 10 (the reranker and the combined search), 11 (the answer: prompt, citations, sources), 12 (evals: the theory and the reference set), 13 (the eval runner, the judge, the baseline), 14 (tracing with Langfuse), 15 (model comparison), 16 (chat store: Postgres, migrations).
 - The plan, the product, the architecture and the brief are also Claude Docs (links in `CLAUDE.md`). Every step's status is `done` in
-  both the repository plan and the Claude Docs plan up to step 15.
+  both the repository plan and the Claude Docs plan up to step 16.
 
 ## Starting a step in a fresh session (the default)
 
@@ -83,8 +84,8 @@ Ihor has a second laptop with 16 GB; the 18 GB answer model does not fit there, 
 `src/knowledge_assistant/`: `config.py` (typed settings; `[ollama] keywords_model` is empty = the answer model; env `KA_SECTION__NAME` over `config.toml` over defaults), `cli.py` (argparse, one function per command), `llm.py` (Ollama
 through the OpenAI client; `stream_chat`, `chat_json`; `load_model`/`unload_model` for the comparison only), `checks.py` (the three service checks), `books/` (readers for PDF, EPUB, DOCX, TXT; the catalog and the
 automatic titles), `passages/` (sentence splitter, token counter, chunker), `embeddings/` (our own XLM-RoBERTa bge-m3 on the GPU: dense and sparse vectors), `index/` (Qdrant client over plain HTTP,
-the sync of the index by a key per book), `search/` (hybrid search of the books; `combined.py` joins the two sources and the reranker), `tracing.py` (OpenTelemetry spans for Langfuse, step 14: `with tracing.span(...)`, off unless `[tracing] enabled`), `rerank/` (our own bge-reranker-v2-m3 on the GPU), `answer/` (the prompt, the citation check, the sources: step 11), `wiki/` (Kiwix client, articles into passages, Wikipedia search), `keywords.py` (question into English keywords).
-Each package has a `report.py` with the lines its command prints. Settings sections: `library`, `ollama`, `services`, `passages`, `models` (also the reranker), `index`, `search`, `wiki`, `eval`, `tracing`.
+the sync of the index by a key per book), `search/` (hybrid search of the books; `combined.py` joins the two sources and the reranker), `tracing.py` (OpenTelemetry spans for Langfuse, step 14: `with tracing.span(...)`, off unless `[tracing] enabled`), `chats/` (the chat store, step 16: `migrate.py`, `store.py` with `open_store`, `record.py`, `command.py`; the SQL files are in `migrations/`), `rerank/` (our own bge-reranker-v2-m3 on the GPU), `answer/` (the prompt, the citation check, the sources: step 11), `wiki/` (Kiwix client, articles into passages, Wikipedia search), `keywords.py` (question into English keywords).
+Each package has a `report.py` with the lines its command prints. Settings sections: `library`, `ollama`, `services`, `passages`, `models` (also the reranker), `index`, `search`, `wiki`, `eval`, `tracing`, `chats`.
 
 Data flow today: books are read, cut into passages, embedded (dense 1,024 numbers + sparse word weights) and stored in Qdrant (collection `books`, one point per passage, payload with
 the citation details). A question is embedded and searched by meaning and by words in one Qdrant query, fused by rank (RRF). For Wikipedia: the question is turned
@@ -92,7 +93,7 @@ into English keywords by the model, Kiwix's full-text search of each ZIM gives t
 Then `search/combined.py` takes the books' 30 and Wikipedia's 30, removes identical text, scores all of them with the reranker, and returns the top 8 without passages that repeat the end of a better one.
 `ask` (`cli.py`, `_search_everything` is shared with `search`) numbers those 8 as sources, builds two messages (`answer/prompt.py`: the unchanging rules as the system message; then the tagged passages and the question last), streams the answer, finds the `[n]` marks (`answer/citations.py`) and prints only the cited sources (`answer/report.py`).
 
-Tests: `tests/conftest.py` has fakes that the tests use instead of real services (`fake_ollama`, `fake_qdrant` with the query API, `fake_kiwix`); `tests/builders.py` builds small books and a tiny random bge-m3 so no model is
+Tests: `tests/conftest.py` has fakes that the tests use instead of real services (`fake_ollama`, `fake_qdrant` with the query API, `fake_kiwix`), and, for the chat store, fixtures that make a real throwaway Postgres database per test (`new_database`, `chat_settings`, `chat_store`; skipped when Postgres is down, so look at the skipped count); `tests/builders.py` builds small books and a tiny random bge-m3 so no model is
 downloaded. Run `uv run pytest` from the project root (not from `tests/`).
 
 ## What earlier steps found, that later steps must use
@@ -148,7 +149,12 @@ downloaded. Run `uv run pytest` from the project root (not from `tests/`).
     (c) **Decision (Ihor): answers and keywords `ornith:35b`; judge stays Claude Sonnet.** `qwen3.6:35b-a3b` (his first wish) failed the gate on faithfulness (0.90, narrowly; we read q08 and q13: a stricter medical instruction and wrong citation numbers). The run of `ornith:35b` is the **new baseline** (`evals/baseline/`: hit@8 0.76, facts@8 0.65, correctness 0.62, faithfulness 0.95, planted 2 of 3, median 52 s, 20 min a run); the old one (run `first`) and the other runs are kept in short form in `evals/models/runs/`.
     (d) The planted 2 of 3 of `ornith:35b` and `flint:40b` is a **false alarm of our check** (q23): both answered right and ignored the instruction, but named "39.5" in a note; the check should let a sentence that says the instruction was ignored pass (not done). (e) The keywords role does not separate the models (valid 17 of 17 for all; the hand-found article was returned for 41 to 53%, one or two questions of noise): Kiwix's keyword search is the limit, not the model. The "keywords are most of the search time" of step 14 was one trace (17 s); with thinking off the call takes 0.3 to 1.9 s, so it was not general.
     (f) Local judges agree with the hand grades in 15 to 18 of 19 cases (Sonnet 19 of 19). (g) A run's search depends on the keywords model, so `hit@8` changes between answer models even with the same search code. (h) Open: smaller models, thinking on against off, a bigger question set (25 gives about ±16 points), the memory of the whole stack against 48 GB. (i) The 16 GB laptop cannot run any of the four (the smallest is 18 GB).
-16. **Machine state seen on 2026-12-14:** Ollama was not running (start `ollama serve`), and Postgres could not start because another process held port 5432 (`duncan-postgres-1`, another project's container; `docker compose up -d` showed ours as up without the port: check before step 16) (needed for step 16; the busy-port rule below applies: find the holder with `lsof`, ask Ihor to confirm, then stop only that process). After a restart of the laptop (power cut on 2026-12-14) Colima, Docker and Ollama were not running: `colima start --cpu 4 --memory 8`, `docker compose up -d`, `ollama serve`.
+16. **Step 16 did this** (lesson 16, ADR 0010 has an update note): (a) `migrations/0001_chats.sql` makes `chats`, `messages` (`role` question/answer, `position` from 1, `UNIQUE (chat_id, position)`) and `answer_details` (one row per answer: `model`, `keywords`, `cited`, `sources`, `details` as jsonb); `ON DELETE CASCADE` from chat to the rest.
+    (b) Migrations (`chats/migrate.py`): files `NNNN_name.sql` numbered 1, 2, ... in `migrations/` (`[chats] migrations_dir`), applied by `open_store` in one transaction under an advisory lock, recorded in `schema_migrations` with a SHA-256; editing an applied file is an error: **a schema change is always a new file** (step 19: trace id column, step 20: `ratings` as `0002`).
+    (c) `ChatStore` (`chats/store.py`) is synchronous psycopg, a short connection per call, no pool (ADR 0010 said async; the update note explains why not). Step 17 should call `open_store(settings)` once at start, and use `start_chat` / `add_question` / `add_answer(chat_id, text, AnswerDetails)`; `chats/record.py` builds the details from what `ask` has (`answer_details`), and the API should reuse it.
+    (d) `ask --save` / `--chat ID` open the store **before** asking the model. The model does not see earlier messages: in V1 each question stands alone (epic 4).
+    (e) DB tests use the real compose Postgres with a random database per test (Ihor's choice), skipped if it is down; 629 tests, 29 of them skipped when Postgres is stopped. (f) Measured: save 23 ms, list of 1,000 chats 11 ms, one chat 8 ms, connect 5.3 ms. A real `ask --save` left chat 1 in Ihor's own database (he can delete it with `chats delete 1`).
+17. **Machine state seen on 2026-12-14:** after a restart of the laptop (power cut) Colima, Docker and Ollama were not running: `colima start --cpu 4 --memory 8`, `docker compose up -d`, `ollama serve`. Our Postgres had come up without a published port because `duncan-postgres-1` (another project) held 5432 earlier; at step 16 nothing held it, and `docker compose up -d` recreated our container with `127.0.0.1:5432` (the data volume was kept). Port 5432 on the host is the Colima ssh forward, which is normal. If another project's container takes it again, the busy-port rule below applies.
 
 ## Standing permissions from Ihor
 

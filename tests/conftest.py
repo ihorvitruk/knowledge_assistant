@@ -455,3 +455,68 @@ def fake_kiwix():
     for server in servers:
         server.shutdown()
         server.server_close()
+
+
+# --- Postgres for the chat store (step 16) ---------------------------------------------------------
+# These tests use the real Postgres of docker-compose.yml, but never its own database: each test that needs
+# a database gets a new one with a random name, and it is dropped afterwards. If Postgres is not running the
+# tests are skipped (the rest of the suite needs no service).
+
+
+@pytest.fixture(scope="session")
+def postgres_admin():
+    """The address of the compose Postgres, as the owner of a database that can create other databases."""
+    import psycopg
+
+    from knowledge_assistant.chats.store import conninfo
+    from knowledge_assistant.config import ServicesSettings
+
+    address = conninfo(ServicesSettings())
+    try:
+        psycopg.connect(address).close()
+    except psycopg.Error as error:
+        pytest.skip(f"Postgres is not running (docker compose up -d): {error}")
+    return address
+
+
+@pytest.fixture
+def new_database(postgres_admin):
+    """`new_database()` creates an empty database and returns its name; every one is dropped after the test."""
+    import uuid
+
+    import psycopg
+    from psycopg import sql
+
+    created: list[str] = []
+
+    def create() -> str:
+        name = f"ka_test_{uuid.uuid4().hex[:12]}"
+        with psycopg.connect(postgres_admin, autocommit=True) as connection:
+            connection.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
+        created.append(name)
+        return name
+
+    yield create
+
+    with psycopg.connect(postgres_admin, autocommit=True) as connection:
+        for name in created:
+            connection.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name)))
+
+
+@pytest.fixture
+def chat_settings(new_database, monkeypatch):
+    """Settings that point at a new empty database and at the real migrations folder (also through the environment, for the CLI)."""
+    from pathlib import Path
+
+    from knowledge_assistant.config import load_settings
+
+    monkeypatch.setenv("KA_SERVICES__POSTGRES_DATABASE", new_database())
+    monkeypatch.setenv("KA_CHATS__MIGRATIONS_DIR", str(Path(__file__).parent.parent / "migrations"))
+    return load_settings()
+
+
+@pytest.fixture
+def chat_store(chat_settings):
+    from knowledge_assistant.chats import open_store
+
+    return open_store(chat_settings)
