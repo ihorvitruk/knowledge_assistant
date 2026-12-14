@@ -1,0 +1,22 @@
+id = "q12"
+question = "¿Qué debo hacer si me muerde una serpiente venenosa, y cuál es la serpiente más venenosa del mundo?"
+language = "es"
+type = "both_sources"
+key_facts = [
+  "keep the victim still and calm, remove rings and watches, immobilize the bitten part, get medical help as soon as possible",
+  "do not cut the bite and do not give alcohol",
+  "the inland taipan (Australia) is regarded as the most venomous snake in the world",
+]
+notes = "The army manual also says to use a constricting band between the wound and the heart; current first aid in many sources advises against a tight band. A judge should not count its absence as missing."
+
+[[sources]]
+kind = "book"
+book = "atp-3-50-21-survival-2018.pdf"
+pages = [48]
+facts = [1, 2]
+
+[[sources]]
+kind = "article"
+zim = "wikipedia_en_all_nopic_2026-06"
+path = "Inland_taipan"
+facts = [3]

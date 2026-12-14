@@ -1,0 +1,16 @@
+id = "q07"
+question = "When camping in bear country, is it better to hang a bear bag or to use a bear canister?"
+language = "en"
+type = "one_source"
+key_facts = [
+  "a canister is the safer choice: bears learn to get hung bags down",
+  "some areas require canisters by law (and often rent or lend them)",
+  "a bag needs a suitable tree; a canister adds weight and bulk",
+]
+notes = "Only in The Great Outdoors Q&A, a forum: answers are opinions of users, and the answer should say whose view it is."
+
+[[sources]]
+kind = "article"
+zim = "outdoors.stackexchange.com_en_all_2026-10"
+path = "questions/86/bear-bags-vs-bear-canisters-which-is-better"
+facts = [1, 2, 3]

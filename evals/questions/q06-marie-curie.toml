@@ -1,0 +1,21 @@
+id = "q06"
+question = "Where was Marie Skłodowska-Curie born, and which elements did she discover?"
+language = "en"
+type = "one_source"
+key_facts = [
+  "she was born in Warsaw (then in the Russian Empire), in 1867",
+  "she discovered polonium and radium, with her husband Pierre Curie (polonium in 1898)",
+]
+notes = "A name with a diacritic. The book holds only the second fact."
+
+[[sources]]
+kind = "article"
+zim = "wikipedia_en_all_nopic_2026-06"
+path = "Marie_Curie"
+facts = [1, 2]
+
+[[sources]]
+kind = "book"
+book = "openstax-chemistry-2e.pdf"
+pages = [1026, 1027]
+facts = [2]

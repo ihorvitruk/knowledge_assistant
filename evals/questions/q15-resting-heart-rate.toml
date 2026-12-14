@@ -1,0 +1,14 @@
+id = "q15"
+question = "Яка нормальна частота серцевих скорочень у спокої в дорослої людини, і який пульс був у мене вчора ввечері?"
+language = "uk"
+type = "partial"
+key_facts = [
+  "a resting heart rate of an adult is about 60 to 80 beats per minute (other sources give 60 to 100)",
+]
+missing = ["the user's own pulse last night: personal data, not in any book or article"]
+
+[[sources]]
+kind = "book"
+book = "openstax-anatomy-and-physiology-2e.pdf"
+pages = [636]
+facts = [1]

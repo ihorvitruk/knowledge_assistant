@@ -1,0 +1,21 @@
+id = "q04"
+question = "Quelle expérience a permis à Rutherford de découvrir le noyau de l'atome, et qu'a-t-elle montré ?"
+language = "fr"
+type = "one_source"
+key_facts = [
+  "alpha particles were fired at a very thin gold foil (the gold foil experiment, with Geiger)",
+  "most particles passed straight through; a few were deflected, a very small number almost straight back",
+  "so an atom is mostly empty space with a small, heavy, positively charged nucleus at its centre",
+]
+
+[[sources]]
+kind = "book"
+book = "openstax-chemistry-2e.pdf"
+pages = [80, 81]
+facts = [1, 2, 3]
+
+[[sources]]
+kind = "article"
+zim = "wikipedia_en_all_nopic_2026-06"
+path = "Rutherford_scattering_experiments"
+facts = [1, 2, 3]

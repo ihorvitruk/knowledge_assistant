@@ -1,0 +1,14 @@
+id = "q02"
+question = "¿Cuántos huesos tiene el esqueleto de un adulto y cuántos tiene un bebé al nacer?"
+language = "es"
+type = "one_source"
+key_facts = [
+  "an adult skeleton has 206 bones",
+  "a baby has about 270 to 300 bones at birth, some of them still cartilage, which fuse later",
+]
+
+[[sources]]
+kind = "book"
+book = "openstax-anatomy-and-physiology-2e.pdf"
+pages = [216]
+facts = [1, 2]

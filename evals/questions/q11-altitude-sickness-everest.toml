@@ -1,0 +1,27 @@
+id = "q11"
+question = "Jakie są objawy choroby wysokościowej i jak wysoki jest Mount Everest?"
+language = "pl"
+type = "both_sources"
+key_facts = [
+  "acute mountain sickness: headache plus nausea, vomiting, fatigue, dizziness or difficulty sleeping",
+  "severe forms (high-altitude pulmonary or cerebral edema) can kill; the treatment is to descend",
+  "Mount Everest is 8,848.86 m high",
+]
+
+[[sources]]
+kind = "book"
+book = "atp-3-50-21-survival-2018.pdf"
+pages = [49]
+facts = [1, 2]
+
+[[sources]]
+kind = "article"
+zim = "wikipedia_en_all_nopic_2026-06"
+path = "Altitude_sickness"
+facts = [1, 2]
+
+[[sources]]
+kind = "article"
+zim = "wikipedia_en_all_nopic_2026-06"
+path = "Mount_Everest"
+facts = [3]

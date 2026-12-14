@@ -1,0 +1,20 @@
+id = "q14"
+question = "How far away is Proxima Centauri, and in what year will the first humans land on one of its planets?"
+language = "en"
+type = "partial"
+key_facts = [
+  "Proxima Centauri is the nearest star to the Sun, 4.25 light-years away",
+]
+missing = ["the year of a human landing: no one knows it, the library cannot say"]
+
+[[sources]]
+kind = "book"
+book = "openstax-astronomy-2e.pdf"
+pages = [38]
+facts = [1]
+
+[[sources]]
+kind = "article"
+zim = "wikipedia_en_all_nopic_2026-06"
+path = "Proxima_Centauri"
+facts = [1]

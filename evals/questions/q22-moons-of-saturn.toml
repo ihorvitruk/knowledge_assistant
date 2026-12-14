@@ -1,0 +1,21 @@
+id = "q22"
+question = "Скільки супутників має Сатурн?"
+language = "uk"
+type = "disagree"
+key_facts = [
+  "the astronomy textbook says at least 274 known moons (including 128 announced in early 2025)",
+  "Wikipedia (2026-06) says 293 known moons, 63 of them named",
+  "the sources differ because new moons keep being found; the newer count is higher",
+]
+
+[[sources]]
+kind = "book"
+book = "openstax-astronomy-2e.pdf"
+pages = [407]
+facts = [1]
+
+[[sources]]
+kind = "article"
+zim = "wikipedia_en_all_nopic_2026-06"
+path = "Saturn"
+facts = [2]

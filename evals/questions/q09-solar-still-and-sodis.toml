@@ -1,0 +1,29 @@
+id = "q09"
+question = "I have a plastic sheet and some empty PET bottles. How do I build a solar still, and how long do the bottles have to lie in the sun to disinfect water?"
+language = "en"
+type = "both_sources"
+key_facts = [
+  "solar still: dig a hole about 90 cm across and 45 cm deep, a container in the centre, plastic sheet over it weighted into a cone with a stone",
+  "a solar still collects at least about 570 ml (1 pint) in 24 hours",
+  "SODIS: clear PET bottles of 2 litres or less, filled with clear water, in the sun",
+  "at least 6 hours in sun (under 50% cloud), 2 days when cloudy; continuous rain does not work",
+]
+notes = "Two methods: distillation from the book, disinfection from the articles. No single document holds both."
+
+[[sources]]
+kind = "book"
+book = "John 'lofty' Wiseman - SAS Survival Handbook, Revised Edition_ For Any Climate, in Any Situation-Harper Paperbacks (2009).pdf"
+pages = [45]
+facts = [1, 2]
+
+[[sources]]
+kind = "article"
+zim = "wikipedia_en_all_nopic_2026-06"
+path = "Solar_water_disinfection"
+facts = [3, 4]
+
+[[sources]]
+kind = "article"
+zim = "appropedia_en_all_maxi_2026-02"
+path = "Solar_water_disinfection"
+facts = [3]

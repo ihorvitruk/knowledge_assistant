@@ -1,0 +1,21 @@
+id = "q21"
+question = "For CPR on an adult, how many chest compressions should I give for each rescue breath?"
+language = "en"
+type = "disagree"
+key_facts = [
+  "The Ship Captain's Medical Guide (22nd edition, withdrawn) says 15 compressions then 2 breaths for one rescuer, and 5 compressions to 1 breath for two rescuers",
+  "Wikipedia (current guidelines) says 30 compressions to 2 breaths for all ages, at 100 to 120 compressions a minute",
+  "the sources differ; the guide is an older, withdrawn edition",
+]
+
+[[sources]]
+kind = "book"
+book = "ship-captains-medical-guide-22nd-edition/mcga-shs_capt_guide_chap1.pdf"
+pages = [12]
+facts = [1]
+
+[[sources]]
+kind = "article"
+zim = "wikipedia_en_all_nopic_2026-06"
+path = "Cardiopulmonary_resuscitation"
+facts = [2]

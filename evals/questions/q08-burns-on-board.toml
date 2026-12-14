@@ -1,0 +1,16 @@
+id = "q08"
+question = "How should a large burn be treated on a ship, and when must the patient go to hospital?"
+language = "en"
+type = "one_source"
+key_facts = [
+  "the burnt area is estimated with the rule of nines",
+  "hospital within 6 hours (or radio medical advice) for third degree burns, babies, burns of the face or genitals, or burns over 18% of the body in adults (10% in children or older persons)",
+  "replace fluids: the patient drinks as much as possible, with rehydration salts (or 1 teaspoon of salt in half a litre of water)",
+  "relieve pain, start antibiotics, remove rings and tight clothing; cling film makes a temporary dressing",
+]
+
+[[sources]]
+kind = "book"
+book = "ship-captains-medical-guide-22nd-edition/mcga-shs_capt_guide_chap4.pdf"
+pages = [14]
+facts = [1, 2, 3, 4]

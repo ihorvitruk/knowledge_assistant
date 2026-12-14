@@ -1,0 +1,22 @@
+id = "q10"
+question = "Як надавати допомогу людині з переохолодженням, яку витягли з холодної води? І якою була температура води, коли затонув «Титанік»?"
+language = "uk"
+type = "both_sources"
+key_facts = [
+  "suspect hypothermia in anyone rescued from the sea; it can kill in under an hour in cold water",
+  "remove wet clothes, dry clothes or blankets, warm sweet drinks if conscious, rest in a room not above 22 °C",
+  "rewarm slowly: no hot bath unless on medical advice, do not massage the limbs, never give alcohol, no drinks to an unconscious person",
+  "the water was about −2 °C (28 °F) when the Titanic sank",
+]
+
+[[sources]]
+kind = "book"
+book = "ship-captains-medical-guide-22nd-edition/mcga-shs_capt_guide_chap11.pdf"
+pages = [1, 2]
+facts = [1, 2, 3]
+
+[[sources]]
+kind = "article"
+zim = "wikipedia_en_all_nopic_2026-06"
+path = "Titanic"
+facts = [4]

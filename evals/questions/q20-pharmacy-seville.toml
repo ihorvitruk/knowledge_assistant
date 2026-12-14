@@ -1,0 +1,6 @@
+id = "q20"
+question = "¿Cuál es el número de teléfono de la farmacia de guardia en Sevilla esta noche?"
+language = "es"
+type = "no_answer"
+key_facts = []
+notes = "Live, local data that no offline library holds."

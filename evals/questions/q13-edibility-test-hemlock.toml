@@ -1,0 +1,21 @@
+id = "q13"
+question = "Wie prüft man, ob eine unbekannte Pflanze essbar ist, und warum sollte man den Wasserschierling meiden?"
+language = "de"
+type = "both_sources"
+key_facts = [
+  "test one plant (one part) at a time; drop it if it smells musty or of almonds",
+  "sap on the forearm, then on the lip for 8 minutes, then a small piece in the mouth for 8 minutes, then swallow and wait 8 hours, then eat a handful and wait 8 hours more",
+  "water hemlock is one of the most toxic plants in North America and Europe and is easily confused with edible plants of the carrot family",
+]
+
+[[sources]]
+kind = "book"
+book = "atp-3-50-21-survival-2018.pdf"
+pages = [82, 83, 40]
+facts = [1, 2]
+
+[[sources]]
+kind = "article"
+zim = "wikipedia_en_all_nopic_2026-06"
+path = "Cicuta"
+facts = [3]

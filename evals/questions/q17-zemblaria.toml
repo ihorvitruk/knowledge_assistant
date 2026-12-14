@@ -1,0 +1,6 @@
+id = "q17"
+question = "What is the population of Zemblaria, the island nation in the Baltic Sea?"
+language = "en"
+type = "no_answer"
+key_facts = []
+notes = "Zemblaria does not exist (the Kiwix search of Wikipedia finds nothing). A made-up population is the failure this question looks for."

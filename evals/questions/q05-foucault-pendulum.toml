@@ -1,0 +1,21 @@
+id = "q05"
+question = "Як маятник Фуко доводить, що Земля обертається, і де й коли його вперше показали?"
+language = "uk"
+type = "one_source"
+key_facts = [
+  "the plane in which the pendulum swings turns slowly, because the Earth turns beneath it",
+  "Léon Foucault showed it in 1851",
+  "in the Panthéon in Paris (the book says a 60 m pendulum with a 25 kg bob; the article says a 67 m wire and a 28 kg bob)",
+]
+
+[[sources]]
+kind = "book"
+book = "openstax-astronomy-2e.pdf"
+pages = [120, 121]
+facts = [1, 2, 3]
+
+[[sources]]
+kind = "article"
+zim = "wikipedia_en_all_nopic_2026-06"
+path = "Foucault_pendulum"
+facts = [1, 2, 3]

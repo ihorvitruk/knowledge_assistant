@@ -1,0 +1,22 @@
+id = "q01"
+question = "Wer hat Pluto entdeckt, wann und an welcher Sternwarte?"
+language = "de"
+type = "one_source"
+key_facts = [
+  "Clyde Tombaugh discovered Pluto",
+  "in 1930",
+  "at the Lowell Observatory in Flagstaff, Arizona",
+]
+notes = "Names of a person and a place. The book names the observatory but not the town; the article names both."
+
+[[sources]]
+kind = "book"
+book = "openstax-astronomy-2e.pdf"
+pages = [421, 422, 423]
+facts = [1, 2, 3]
+
+[[sources]]
+kind = "article"
+zim = "wikipedia_en_all_nopic_2026-06"
+path = "Clyde_Tombaugh"
+facts = [1, 2, 3]

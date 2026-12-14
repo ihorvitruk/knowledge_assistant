@@ -1,0 +1,21 @@
+id = "q03"
+question = "Jaka jest prędkość dźwięku w powietrzu w temperaturze 20 °C?"
+language = "pl"
+type = "one_source"
+key_facts = [
+  "about 343 m/s at 20 °C",
+  "it grows with temperature: about 331 m/s at 0 °C",
+]
+notes = "In the book's text layer the temperatures of the sentence on p. 758 are lost (they are drawn as formulas): it reads 'At , the speed of sound is 331 m/s, whereas at it is 343 m/s'. The article states 20 °C plainly."
+
+[[sources]]
+kind = "book"
+book = "openstax-college-physics-2e.pdf"
+pages = [757, 758]
+facts = [1, 2]
+
+[[sources]]
+kind = "article"
+zim = "wikipedia_en_all_nopic_2026-06"
+path = "Speed_of_sound"
+facts = [1, 2]

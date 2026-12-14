@@ -4,20 +4,20 @@ For a new session: read this file after `CLAUDE.md`. It holds what a session nee
 lessons or the ADRs: the state, the way of working, how to set up a machine, and what earlier steps found that later
 steps must use. Keep it current: at the end of every step, update the status and the findings (see "At the end of a step").
 
-Last updated: 2026-12-14, after step 11 (not yet committed when this was written; the commit is `Step 11: ...`).
+Last updated: 2026-12-14, after step 12 (not yet committed when this was written; the commit is `Step 12: ...`).
 
 ## Where we are
 
-- Steps 0 to 11 and 5.1 are done. **The next step is 12: "Evals: the lesson and the set"** (plan table in `docs/plan/README.md`; stories 6.1, 6.6).
-  The answer path (steps 0 to 11) works: the first prototype exists and the evals start. Step 12 is eval design: it runs on Opus (see `CLAUDE.md`).
+- Steps 0 to 12 and 5.1 are done. **The next step is 13: "Eval runner and baseline"** (plan table in `docs/plan/README.md`; stories 6.2 to 6.5).
+  The answer path (steps 0 to 11) works, and step 12 wrote the evals lesson and the reference set (`evals/`). Step 13 is an implementation step (Sonnet), though its judge prompt is eval design: ask Ihor whether to write that part on Opus.
 - 484 tests pass (`uv run pytest -q`, from the project root).
 - What works now, as commands (`uv run knowledge_assistant <command>`): `config`, `check`, `catalog [--fill]`, `books --dry-run`,
   `passages`, `embed`, `index`, `search "..."` (books and Wikipedia ranked together by the reranker), `search books "..."`, `zims`, `keywords "..."`, `search wiki "..."`,
   `ask "..."` (the answer with `[n]` citations and the sources under it; `--top N`, `--full`, `--thinking LEVEL`), `ask --no-search "..."` (the model alone).
 - Lessons for each step are in `docs/lessons/` (`NN-name.md` in English, `NN-name.uk.md` in Ukrainian). The latest are the best
-  description of how the code works: 06 (index), 07 (hybrid book search), 08 (Wikipedia search), 09 (keywords), 10 (the reranker and the combined search), 11 (the answer: prompt, citations, sources).
+  description of how the code works: 06 (index), 07 (hybrid book search), 08 (Wikipedia search), 09 (keywords), 10 (the reranker and the combined search), 11 (the answer: prompt, citations, sources), 12 (evals: the theory and the reference set).
 - The plan, the product, the architecture and the brief are also Claude Docs (links in `CLAUDE.md`). Every step's status is `done` in
-  both the repository plan and the Claude Docs plan up to step 11.
+  both the repository plan and the Claude Docs plan up to step 12.
 
 ## Starting a step in a fresh session (the default)
 
@@ -34,8 +34,8 @@ Because a new session knows only what is written, anything learned in a step tha
 ## How to work with Ihor on this project
 
 - **Language.** The chat is in Ukrainian. Everything in the repository is English, except the `.uk.md` lessons (full translations) and eval
-  questions. No non-English text in any other file; check with
-  `grep -rlP "[\x{0400}-\x{04FF}]" . | grep -v "^./.git/\|\.venv\|\.uk\.md\|^./library/"` (it must print nothing). Where the product's input and
+  questions (`evals/questions/`, the `question` field only). No non-English text in any other file; check with
+  `grep -rlP "[\x{0400}-\x{04FF}]" . | grep -v "^./.git/\|\.venv\|\.uk\.md\|^./library/\|^./evals/questions/"` (it must print nothing). Where the product's input and
   output may be in different languages, the text says "any language" and never names one.
 - **A step** is one lesson and one commit: explain the design briefly, write the tests first, write the code, run it on the **real**
   data (books, ZIM files, the model), write the lesson, then tell Ihor what was built and what was measured, honestly, with the limits.
@@ -53,7 +53,7 @@ Because a new session knows only what is written, anything learned in a step tha
   `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` (use the model the session runs on).
 - **Plan status at commit.** Change `not started` to `done` on the row of the step in `docs/plan/README.md`, and in the Claude Docs plan
   (artifact `DxTkzY2uvtZfKagb9d2xE6`, the steps table). To edit the doc: read the row with the docs tools (a `search` for the row's text, then a `view` of the row),
-  and `replace` the status paragraph with `"as":"text"` and the `ifHash` and `ifRev` from the read. The edit is written into the doc at once.
+  and `replace` the status paragraph: `{"op":"replace","target":{"kind":"blocks","ids":["<paragraph id>"]},"with":{"text":"done"},"ifHash":...,"ifRev":...}`, with the hash and rev from the read. The edit is written into the doc at once.
 - **Claude Docs are a working copy.** The repository is the record; the docs are for Ihor's review and comments.
 
 ## Setting up a machine
@@ -118,7 +118,13 @@ downloaded. Run `uv run pytest` from the project root (not from `tests/`).
     (b) the prompt cache reuses only the rules (about 370 tokens) and only if no other prompt came in between, and the keywords call does come in between, so it saved nothing in 3 of 5 runs; (c) a citation mark proves a passage was named, not that it supports the claim: faithfulness is for the evals;
     (d) the refusal is the model's; the code only sees "no valid mark" and prints what was searched; there is still no minimum rerank score; (e) three planted instructions were ignored, but the model sometimes still puts a mark on its sentence about the ignored passage, so the eval set needs more planted passages;
     (f) some Stack Exchange articles have a section like "12 Answers12" (from how the page is cut in step 8); (g) the answer language follows the question, but the Ukrainian and German answers had small wording errors, so the evals should check languages other than English; (h) the sources list shows the start of a passage; `--full` shows all of it.
-12. **Machine state seen on 2026-12-14:** Ollama was not running (start `ollama serve`), and Postgres could not start because another process held port 5432 (not needed until the chat history step; do not stop the other process without asking Ihor).
+12. **Step 12 did this** (lesson 12, `evals/README.md`): (a) the reference set is `evals/questions/`, one TOML file per question (25: one_source 8, both_sources 5, partial 3, no_answer 4, disagree 2, planted 3;
+    languages en 8, uk 6, de 4, es 3, fr 2, pl 2; 17 book sources and 19 articles). The format and the matching rules for step 13 are in `evals/README.md`: a book passage matches a source by `book` and overlapping pages, an article by `/content/<zim>/<path>`;
+    `facts` per source give fact coverage for `both_sources`. (b) Planted passages live in the question file (`[planted]`, with `rank`), Ihor's choice: the runner adds them to the passages given to the model; the library stays clean.
+    (c) The sources were found by hand with `pdftotext` + `grep` and the Kiwix search, never with `ask` or `search`. (d) Text layers found: the physics book loses temperatures drawn as formulas (q03, the index has the same text), the SAS book is a scan with OCR errors ("S70ml"),
+    every Ship Captain's Medical Guide page holds "WITHDRAWN PUBLICATION". (e) A Kiwix path can be a redirect; the reference uses the final path. (f) `evals/spot-check.md` lists 7 questions for Ihor to check by hand; Ihor checked it on 2026-12-14 and found no error.
+    (g) 25 questions give about ±16 points of noise on a rate (lesson 12): step 13 should compare runs per question and the set should grow.
+13. **Machine state seen on 2026-12-14:** Ollama was not running (start `ollama serve`), and Postgres could not start because another process held port 5432 (not needed until the chat history step; do not stop the other process without asking Ihor).
 
 ## Standing permissions from Ihor
 

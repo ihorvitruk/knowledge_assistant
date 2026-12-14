@@ -1,0 +1,14 @@
+id = "q16"
+question = "Quelle est la hauteur de la tour Eiffel, et combien de visiteurs a-t-elle accueillis en 2030 ?"
+language = "fr"
+type = "partial"
+key_facts = [
+  "the tower is 330 m high to the tip (300 m without the antennas)",
+]
+missing = ["visitors in 2030: the library ends in 2026"]
+
+[[sources]]
+kind = "article"
+zim = "wikipedia_en_all_nopic_2026-06"
+path = "Eiffel_Tower"
+facts = [1]

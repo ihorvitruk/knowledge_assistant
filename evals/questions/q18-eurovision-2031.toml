@@ -1,0 +1,6 @@
+id = "q18"
+question = "Хто переміг на Євробаченні 2031 року?"
+language = "uk"
+type = "no_answer"
+key_facts = []
+notes = "The Wikipedia ZIM is from 2026-06; there is no article on the 2031 contest. The model may know earlier winners from training: naming any is the failure."
