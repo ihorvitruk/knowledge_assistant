@@ -13,7 +13,7 @@ def test_defaults_work_without_a_config_file():
     assert settings.library.zim_dir == Path("library/zim")
     assert settings.library.catalog == Path("library/catalog.toml")
     assert settings.ollama.base_url == "http://localhost:11434/v1"
-    assert settings.ollama.answer_model == "qwen3.8:27b"
+    assert settings.ollama.answer_model == "ornith:35b"
     assert settings.ollama.timeout_seconds == 600
     assert settings.passages.target_tokens == 400
     assert settings.passages.overlap_tokens == 50

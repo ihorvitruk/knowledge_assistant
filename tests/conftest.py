@@ -68,7 +68,7 @@ def serve():
 
 @dataclass
 class FakeOllama:
-    """A fake Ollama: an OpenAI-style chat endpoint and `/api/ps`."""
+    """A fake Ollama: an OpenAI-style chat endpoint, `/api/ps` and `/api/generate` (load and unload)."""
 
     base_url: str  # ends with /v1, like the setting `ollama.base_url`
     requests: list[dict] = field(default_factory=list)  # JSON bodies of chat requests
@@ -127,6 +127,14 @@ def fake_ollama():
             def do_POST(self):
                 body = self.rfile.read(int(self.headers["Content-Length"]))
                 fake.requests.append(json.loads(body))
+                if self.path == "/api/generate":  # loading or unloading a model: Ollama reports how long the load took
+                    data = json.dumps({"done": True, "load_duration": 4_500_000_000}).encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
                 if chat_status != 200:
                     data = json.dumps({"error": {"message": chat_error}}).encode()
                     self.send_response(chat_status)

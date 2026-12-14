@@ -17,7 +17,7 @@ answer with sources (step 11) comes next. The full README with setup steps is wr
 
 ## Try it
 
-Needs uv, a Docker runtime with compose, Ollama with `qwen3.8:27b`, and your own books and ZIM files in `library/` (not in Git).
+Needs uv, a Docker runtime with compose, Ollama with `ornith:35b`, and your own books and ZIM files in `library/` (not in Git).
 Details are in `docs/handoff.md`.
 
 ```bash

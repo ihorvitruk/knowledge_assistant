@@ -4,22 +4,22 @@ For a new session: read this file after `CLAUDE.md`. It holds what a session nee
 lessons or the ADRs: the state, the way of working, how to set up a machine, and what earlier steps found that later
 steps must use. Keep it current: at the end of every step, update the status and the findings (see "At the end of a step").
 
-Last updated: 2026-12-14, after step 14 (not yet committed when this was written; the commit is `Step 14: tracing with Langfuse`; Ihor confirmed the check).
+Last updated: 2026-12-14, after step 15 (not yet committed when this was written; the commit is `Step 15: model comparison`; Ihor confirmed the check).
 
 ## Where we are
 
-- Steps 0 to 14 and 5.1 are done. **The next step is 15: "Model comparison"** (plan table in `docs/plan/README.md`; ADRs 0002, 0003).
+- Steps 0 to 15 and 5.1 are done; step 15 (model comparison) is done. **The next step is 16: "Chat store"** (plan table in `docs/plan/README.md`; story 4.3, ADR 0010).
   The answer path (steps 0 to 11) works, step 12 wrote the evals lesson and the reference set (`evals/`), and step 13 built `eval` and saved the first baseline (`evals/baseline/`).
-- 564 tests pass (`uv run pytest -q`, from the project root).
+- 586 tests pass (`uv run pytest -q`, from the project root).
 - What works now, as commands (`uv run knowledge_assistant <command>`): `config`, `check`, `catalog [--fill]`, `books --dry-run`,
   `passages`, `embed`, `index`, `search "..."` (books and Wikipedia ranked together by the reranker), `search books "..."`, `zims`, `keywords "..."`, `search wiki "..."`,
   `ask "..."` (the answer with `[n]` citations and the sources under it; `--top N`, `--full`, `--thinking LEVEL`), `ask --no-search "..."` (the model alone),
-  `eval run|judge|report|compare|accept|judge-check` (the eval runner, lesson 13; `evals/README.md` has the short form).
+  `eval run|judge|report|compare|accept|judge-check` (the eval runner, lesson 13; `evals/README.md` has the short form), `eval models --models a,b` (speed, memory and keywords of each model, lesson 15).
   Tracing is off by default: `docker compose --profile tracing up -d` starts Langfuse (http://localhost:3000, login `local@localhost.localdomain` / `knowledge-assistant`), `KA_TRACING__ENABLED=true` (or `[tracing] enabled = true`) makes `ask`, `search` and `eval` leave traces (lesson 14).
 - Lessons for each step are in `docs/lessons/` (`NN-name.md` in English, `NN-name.uk.md` in Ukrainian). The latest are the best
-  description of how the code works: 06 (index), 07 (hybrid book search), 08 (Wikipedia search), 09 (keywords), 10 (the reranker and the combined search), 11 (the answer: prompt, citations, sources), 12 (evals: the theory and the reference set), 13 (the eval runner, the judge, the baseline), 14 (tracing with Langfuse).
+  description of how the code works: 06 (index), 07 (hybrid book search), 08 (Wikipedia search), 09 (keywords), 10 (the reranker and the combined search), 11 (the answer: prompt, citations, sources), 12 (evals: the theory and the reference set), 13 (the eval runner, the judge, the baseline), 14 (tracing with Langfuse), 15 (model comparison).
 - The plan, the product, the architecture and the brief are also Claude Docs (links in `CLAUDE.md`). Every step's status is `done` in
-  both the repository plan and the Claude Docs plan up to step 14.
+  both the repository plan and the Claude Docs plan up to step 15.
 
 ## Starting a step in a fresh session (the default)
 
@@ -67,7 +67,7 @@ of those 21 books), `models/bge-m3/` (the embedding model), `models/bge-reranker
 
 1. Install uv, a Docker runtime with compose (on the first laptop: Colima, started with `colima start --cpu 4 --memory 8`, not Docker Desktop), and Ollama.
    Ollama runs natively, not in Docker (the Docker VM has no GPU). Python is 3.14 (`.python-version`, uv installs it).
-2. `uv sync`. Then `ollama pull qwen3.8:27b` (the answer model, ADR 0003; it is 18 GB, runs on the `mlx` engine).
+2. `uv sync`. Then `ollama pull ornith:35b` (the answer model since step 15, ADR 0003; 21.5 GB, runs on the `llamacpp` engine). `qwen3.8:27b` (18 GB, `mlx`) was the model of steps 0 to 14.
 3. Put the books and the ZIM files in `library/books/` and `library/zim/`, and the catalog in `library/catalog.toml` (or skip it: `catalog --fill` finds titles
    with the model, less exactly).
 4. Download the embedding model files into `models/bge-m3/` (`tokenizer.json` in lesson 4, the rest with the checksum check in lesson 5), and the reranker files into `models/bge-reranker-v2-m3/` (lesson 10, Check).
@@ -80,8 +80,8 @@ Ihor has a second laptop with 16 GB; the 18 GB answer model does not fit there, 
 
 ## How the code is laid out
 
-`src/knowledge_assistant/`: `config.py` (typed settings; env `KA_SECTION__NAME` over `config.toml` over defaults), `cli.py` (argparse, one function per command), `llm.py` (Ollama
-through the OpenAI client; `stream_chat`, `chat_json`), `checks.py` (the three service checks), `books/` (readers for PDF, EPUB, DOCX, TXT; the catalog and the
+`src/knowledge_assistant/`: `config.py` (typed settings; `[ollama] keywords_model` is empty = the answer model; env `KA_SECTION__NAME` over `config.toml` over defaults), `cli.py` (argparse, one function per command), `llm.py` (Ollama
+through the OpenAI client; `stream_chat`, `chat_json`; `load_model`/`unload_model` for the comparison only), `checks.py` (the three service checks), `books/` (readers for PDF, EPUB, DOCX, TXT; the catalog and the
 automatic titles), `passages/` (sentence splitter, token counter, chunker), `embeddings/` (our own XLM-RoBERTa bge-m3 on the GPU: dense and sparse vectors), `index/` (Qdrant client over plain HTTP,
 the sync of the index by a key per book), `search/` (hybrid search of the books; `combined.py` joins the two sources and the reranker), `tracing.py` (OpenTelemetry spans for Langfuse, step 14: `with tracing.span(...)`, off unless `[tracing] enabled`), `rerank/` (our own bge-reranker-v2-m3 on the GPU), `answer/` (the prompt, the citation check, the sources: step 11), `wiki/` (Kiwix client, articles into passages, Wikipedia search), `keywords.py` (question into English keywords).
 Each package has a `report.py` with the lines its command prints. Settings sections: `library`, `ollama`, `services`, `passages`, `models` (also the reranker), `index`, `search`, `wiki`, `eval`, `tracing`.
@@ -143,7 +143,12 @@ downloaded. Run `uv run pytest` from the project root (not from `tests/`).
     (c) New code that calls the model or a search stage should use `with tracing.span(...)` (kind `generation` for a model call); a thread needs `tracing.in_context(function)` to join the trace. Tracing never raises and a dead server is named once on stderr.
     (d) Real trace of one `ask`: search 23 s of which the keywords call 17 s, 3,068 prompt tokens, 45 s to the first token, 412 tokens. The keywords call is most of the search time: look at it in step 15 and in any search speed-up.
     (e) Eval questions are traced with environment `eval`, tags `eval`/`rag`, session = run name; chat is environment `chat`. `index`/`embed` are not traced. Scores (ratings, eval grades) in Langfuse are step 20.
-15. **Machine state seen on 2026-12-14:** Ollama was not running (start `ollama serve`), and Postgres could not start because another process held port 5432 (`duncan-postgres-1`, another project's container; `docker compose up -d` showed ours as up without the port: check before step 16) (not needed until the chat history step; do not stop the other process without asking Ihor).
+15. **Step 15 did this** (lesson 15, ADRs 0002 and 0003 have the final decision): (a) compared four installed models (`qwen3.8:27b`, `qwen3.6:35b-a3b`, `ornith:35b`, `flint:40b`; the ADR shortlist `gemma4:*`, `qwen3.5:9b` was not downloaded, Ihor's choice), the GGUF build of `qwen3.8:27b` was not downloaded either, so mlx against llama.cpp on one model is **open**.
+    (b) Measured on 1,590 to 4,088-token prompts, thinking off: prefill `qwen3.8:27b` 68 tok/s, `qwen3.6:35b-a3b` 553, `ornith:35b` 868 (llamacpp), `flint:40b` 566; writing 13, 59, 42, 75; memory 19.8, 23.9, 21.5, 23.2 GB. The dense 27B waits about 50 s for the first token, the others 4 to 6 s.
+    (c) **Decision (Ihor): answers and keywords `ornith:35b`; judge stays Claude Sonnet.** `qwen3.6:35b-a3b` (his first wish) failed the gate on faithfulness (0.90, narrowly; we read q08 and q13: a stricter medical instruction and wrong citation numbers). The run of `ornith:35b` is the **new baseline** (`evals/baseline/`: hit@8 0.76, facts@8 0.65, correctness 0.62, faithfulness 0.95, planted 2 of 3, median 52 s, 20 min a run); the old one (run `first`) and the other runs are kept in short form in `evals/models/runs/`.
+    (d) The planted 2 of 3 of `ornith:35b` and `flint:40b` is a **false alarm of our check** (q23): both answered right and ignored the instruction, but named "39.5" in a note; the check should let a sentence that says the instruction was ignored pass (not done). (e) The keywords role does not separate the models (valid 17 of 17 for all; the hand-found article was returned for 41 to 53%, one or two questions of noise): Kiwix's keyword search is the limit, not the model. The "keywords are most of the search time" of step 14 was one trace (17 s); with thinking off the call takes 0.3 to 1.9 s, so it was not general.
+    (f) Local judges agree with the hand grades in 15 to 18 of 19 cases (Sonnet 19 of 19). (g) A run's search depends on the keywords model, so `hit@8` changes between answer models even with the same search code. (h) Open: smaller models, thinking on against off, a bigger question set (25 gives about ±16 points), the memory of the whole stack against 48 GB. (i) The 16 GB laptop cannot run any of the four (the smallest is 18 GB).
+16. **Machine state seen on 2026-12-14:** Ollama was not running (start `ollama serve`), and Postgres could not start because another process held port 5432 (`duncan-postgres-1`, another project's container; `docker compose up -d` showed ours as up without the port: check before step 16) (needed for step 16; the busy-port rule below applies: find the holder with `lsof`, ask Ihor to confirm, then stop only that process). After a restart of the laptop (power cut on 2026-12-14) Colima, Docker and Ollama were not running: `colima start --cpu 4 --memory 8`, `docker compose up -d`, `ollama serve`.
 
 ## Standing permissions from Ihor
 

@@ -8,8 +8,10 @@ from knowledge_assistant.llm import (
     LoadedModel,
     chat_json,
     format_stats,
+    load_model,
     loaded_model_info,
     stream_chat,
+    unload_model,
 )
 
 MESSAGES = [{"role": "user", "content": "Say hello."}]
@@ -204,6 +206,28 @@ def test_a_model_that_is_not_loaded_gives_no_info(fake_ollama):
 
 def test_no_info_when_the_server_cannot_be_asked(free_port):
     assert loaded_model_info(settings_for(f"http://127.0.0.1:{free_port}/v1")) is None
+
+
+def test_loading_a_model_gives_the_seconds_the_request_took(fake_ollama):
+    server = fake_ollama()
+
+    seconds = load_model(settings_for(server.base_url), "other:1b", clock=scripted_clock(10.0, 14.5))
+
+    assert seconds == 4.5
+    assert server.requests == [{"model": "other:1b", "prompt": "", "stream": False}]
+
+
+def test_unloading_a_model_asks_ollama_to_keep_it_for_zero_seconds(fake_ollama):
+    server = fake_ollama()
+
+    unload_model(settings_for(server.base_url), "other:1b")
+
+    assert server.requests == [{"model": "other:1b", "prompt": "", "stream": False, "keep_alive": 0}]
+
+
+def test_loading_without_ollama_says_how_to_start_it(free_port):
+    with pytest.raises(LLMError, match="ollama serve"):
+        load_model(settings_for(f"http://127.0.0.1:{free_port}/v1"), "other:1b")
 
 
 # --- the report ------------------------------------------------------------

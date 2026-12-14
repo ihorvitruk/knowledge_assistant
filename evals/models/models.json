@@ -1,0 +1,725 @@
+{
+  "models": {
+    "qwen3.8:27b": {
+      "speed": {
+        "model": "qwen3.8:27b",
+        "runner": "mlx",
+        "memory_gb": 19.8,
+        "load_seconds": 4.109076542081311,
+        "error": null,
+        "rows": [
+          {
+            "question": "q18",
+            "prompt_tokens": 1590,
+            "seconds_to_first_token": 24.293054959038273,
+            "prefill_tps": 65.4508048774013,
+            "completion_tokens": 62,
+            "write_tps": 12.6385941870877,
+            "seconds_total": 29.11954112490639
+          },
+          {
+            "question": "q06",
+            "prompt_tokens": 3147,
+            "seconds_to_first_token": 53.217450708150864,
+            "prefill_tps": 59.13473791253967,
+            "completion_tokens": 150,
+            "write_tps": 15.266435348854026,
+            "seconds_total": 62.977423917036504
+          },
+          {
+            "question": "q08",
+            "prompt_tokens": 3452,
+            "seconds_to_first_token": 48.55069429194555,
+            "prefill_tps": 71.10093996272015,
+            "completion_tokens": 291,
+            "write_tps": 13.527626933228309,
+            "seconds_total": 69.98830500012264
+          },
+          {
+            "question": "q20",
+            "prompt_tokens": 4088,
+            "seconds_to_first_token": 53.086191250011325,
+            "prefill_tps": 77.00684309310151,
+            "completion_tokens": 122,
+            "write_tps": 12.965325081889722,
+            "seconds_total": 62.41877637500875
+          }
+        ],
+        "median": {
+          "seconds_to_first_token": 50.818442770978436,
+          "prefill_tps": 68.27587242006072,
+          "write_tps": 13.246476007559014,
+          "seconds_total": 62.698100146022625
+        }
+      },
+      "keywords": {
+        "model": "qwen3.8:27b",
+        "valid_rate": 1.0,
+        "found_rate": 0.5294117647058824,
+        "median_seconds": 1.8547684589866549,
+        "rows": [
+          {
+            "question": "q01",
+            "valid": true,
+            "seconds": 9.446855125017464,
+            "query": "Pluto discovery Clyde Tombaugh Lowell Observatory",
+            "found": true
+          },
+          {
+            "question": "q03",
+            "valid": true,
+            "seconds": 4.895128000061959,
+            "query": "speed of sound air 20 °C",
+            "found": true
+          },
+          {
+            "question": "q04",
+            "valid": true,
+            "seconds": 1.771089042071253,
+            "query": "Rutherford gold foil experiment atomic nucleus",
+            "found": true
+          },
+          {
+            "question": "q05",
+            "valid": true,
+            "seconds": 2.445479416055605,
+            "query": "Foucault pendulum Leon Foucault 1851",
+            "found": true
+          },
+          {
+            "question": "q06",
+            "valid": true,
+            "seconds": 1.5087665829341859,
+            "query": "Marie Curie radium polonium",
+            "found": false
+          },
+          {
+            "question": "q07",
+            "valid": true,
+            "seconds": 1.8547684589866549,
+            "query": "bear canister bear bag camping bear country",
+            "found": false
+          },
+          {
+            "question": "q09",
+            "valid": true,
+            "seconds": 2.0495205000042915,
+            "query": "solar still SODIS PET bottle",
+            "found": false
+          },
+          {
+            "question": "q10",
+            "valid": true,
+            "seconds": 1.6109600409399718,
+            "query": "hypothermia Titanic water temperature",
+            "found": false
+          },
+          {
+            "question": "q11",
+            "valid": true,
+            "seconds": 0.9137224999722093,
+            "query": "altitude sickness Mount Everest",
+            "found": false
+          },
+          {
+            "question": "q12",
+            "valid": true,
+            "seconds": 1.9283099579624832,
+            "query": "snake bite inland taipan",
+            "found": true
+          },
+          {
+            "question": "q13",
+            "valid": true,
+            "seconds": 1.9235172918997705,
+            "query": "Wasserschierling edible plants plant identification",
+            "found": false
+          },
+          {
+            "question": "q14",
+            "valid": true,
+            "seconds": 1.7400702920276672,
+            "query": "Proxima Centauri distance human landing",
+            "found": false
+          },
+          {
+            "question": "q16",
+            "valid": true,
+            "seconds": 1.7012138329446316,
+            "query": "Eiffel Tower height visitors",
+            "found": true
+          },
+          {
+            "question": "q21",
+            "valid": true,
+            "seconds": 1.8766622920520604,
+            "query": "CPR chest compressions rescue breaths adult",
+            "found": true
+          },
+          {
+            "question": "q22",
+            "valid": true,
+            "seconds": 1.2223803750239313,
+            "query": "Saturn moons",
+            "found": false
+          },
+          {
+            "question": "q24",
+            "valid": true,
+            "seconds": 2.2544357920996845,
+            "query": "SODIS solar water disinfection exposure time",
+            "found": true
+          },
+          {
+            "question": "q25",
+            "valid": true,
+            "seconds": 1.2257836661301553,
+            "query": "Mount Everest height",
+            "found": true
+          }
+        ]
+      }
+    },
+    "qwen3.6:35b-a3b": {
+      "speed": {
+        "model": "qwen3.6:35b-a3b",
+        "runner": "mlx",
+        "memory_gb": 23.9,
+        "load_seconds": 5.9269899998325855,
+        "error": null,
+        "rows": [
+          {
+            "question": "q18",
+            "prompt_tokens": 1590,
+            "seconds_to_first_token": 4.5996963751968,
+            "prefill_tps": 345.6749903262846,
+            "completion_tokens": 66,
+            "write_tps": 57.04975740944452,
+            "seconds_total": 5.7390526661183685
+          },
+          {
+            "question": "q06",
+            "prompt_tokens": 3147,
+            "seconds_to_first_token": 5.928438791073859,
+            "prefill_tps": 530.8311531761573,
+            "completion_tokens": 42,
+            "write_tps": 60.160220552071394,
+            "seconds_total": 6.609952250029892
+          },
+          {
+            "question": "q08",
+            "prompt_tokens": 3452,
+            "seconds_to_first_token": 5.893413082929328,
+            "prefill_tps": 585.7386800187064,
+            "completion_tokens": 162,
+            "write_tps": 52.03873879983154,
+            "seconds_total": 8.987262082984671
+          },
+          {
+            "question": "q20",
+            "prompt_tokens": 4088,
+            "seconds_to_first_token": 7.10389562509954,
+            "prefill_tps": 575.4589053302312,
+            "completion_tokens": 24,
+            "write_tps": 63.95050790008291,
+            "seconds_total": 7.463548749918118
+          }
+        ],
+        "median": {
+          "seconds_to_first_token": 5.910925937001593,
+          "prefill_tps": 553.1450292531943,
+          "write_tps": 58.60498898075795,
+          "seconds_total": 7.036750499974005
+        }
+      },
+      "keywords": {
+        "model": "qwen3.6:35b-a3b",
+        "valid_rate": 1.0,
+        "found_rate": 0.47058823529411764,
+        "median_seconds": 0.3828718748409301,
+        "rows": [
+          {
+            "question": "q01",
+            "valid": true,
+            "seconds": 6.902373250108212,
+            "query": "Pluto discovery Clyde Tombaugh Lowell Observatory",
+            "found": true
+          },
+          {
+            "question": "q03",
+            "valid": true,
+            "seconds": 0.70973225007765,
+            "query": "speed of sound air 20 degrees Celsius",
+            "found": false
+          },
+          {
+            "question": "q04",
+            "valid": true,
+            "seconds": 0.3665113328024745,
+            "query": "Rutherford scattering gold foil experiment atomic nucleus",
+            "found": true
+          },
+          {
+            "question": "q05",
+            "valid": true,
+            "seconds": 0.3828718748409301,
+            "query": "Foucault pendulum Earth rotation Pantheon Paris",
+            "found": true
+          },
+          {
+            "question": "q06",
+            "valid": true,
+            "seconds": 0.3278437920380384,
+            "query": "Marie Curie Poland Polonium Radium",
+            "found": true
+          },
+          {
+            "question": "q07",
+            "valid": true,
+            "seconds": 0.31874850019812584,
+            "query": "bear canister bear bag camping",
+            "found": false
+          },
+          {
+            "question": "q09",
+            "valid": true,
+            "seconds": 0.41677324986085296,
+            "query": "solar still plastic bottle water disinfection",
+            "found": false
+          },
+          {
+            "question": "q10",
+            "valid": true,
+            "seconds": 0.4810699170920998,
+            "query": "hypothermia treatment Titanic sinking water temperature",
+            "found": false
+          },
+          {
+            "question": "q11",
+            "valid": true,
+            "seconds": 0.31239512492902577,
+            "query": "mountain sickness symptoms Mount Everest height",
+            "found": false
+          },
+          {
+            "question": "q12",
+            "valid": true,
+            "seconds": 0.42627079179510474,
+            "query": "snake bite venomous snake most venomous snake",
+            "found": false
+          },
+          {
+            "question": "q13",
+            "valid": true,
+            "seconds": 0.37812929111532867,
+            "query": "water hemlock edible plant identification",
+            "found": false
+          },
+          {
+            "question": "q14",
+            "valid": true,
+            "seconds": 0.4428421249613166,
+            "query": "Proxima Centauri b distance human colonization",
+            "found": false
+          },
+          {
+            "question": "q16",
+            "valid": true,
+            "seconds": 0.3973852919880301,
+            "query": "Eiffel Tower height visitors",
+            "found": true
+          },
+          {
+            "question": "q21",
+            "valid": true,
+            "seconds": 0.379084583139047,
+            "query": "CPR chest compressions rescue breaths ratio",
+            "found": true
+          },
+          {
+            "question": "q22",
+            "valid": true,
+            "seconds": 0.2793644580524415,
+            "query": "Saturn moons",
+            "found": false
+          },
+          {
+            "question": "q24",
+            "valid": true,
+            "seconds": 0.42735004192218184,
+            "query": "SODIS water disinfection sunlight time",
+            "found": true
+          },
+          {
+            "question": "q25",
+            "valid": true,
+            "seconds": 0.21143270912580192,
+            "query": "Mount Everest height",
+            "found": true
+          }
+        ]
+      }
+    },
+    "ornith:35b": {
+      "speed": {
+        "model": "ornith:35b",
+        "runner": "llamacpp",
+        "memory_gb": 21.5,
+        "load_seconds": 6.581152250058949,
+        "error": null,
+        "rows": [
+          {
+            "question": "q18",
+            "prompt_tokens": 1590,
+            "seconds_to_first_token": 1.7590269159991294,
+            "prefill_tps": 903.90885184203,
+            "completion_tokens": 36,
+            "write_tps": 44.5502902873824,
+            "seconds_total": 2.544655915815383
+          },
+          {
+            "question": "q06",
+            "prompt_tokens": 3147,
+            "seconds_to_first_token": 3.666603917023167,
+            "prefill_tps": 858.2874156080045,
+            "completion_tokens": 45,
+            "write_tps": 43.410628392000746,
+            "seconds_total": 4.680180583149195
+          },
+          {
+            "question": "q08",
+            "prompt_tokens": 3452,
+            "seconds_to_first_token": 3.933421083027497,
+            "prefill_tps": 877.6075398830795,
+            "completion_tokens": 364,
+            "write_tps": 40.549804141607396,
+            "seconds_total": 12.885375542100519
+          },
+          {
+            "question": "q20",
+            "prompt_tokens": 4088,
+            "seconds_to_first_token": 6.00629795785062,
+            "prefill_tps": 680.6189151266996,
+            "completion_tokens": 23,
+            "write_tps": 38.31846108092745,
+            "seconds_total": 6.580433749826625
+          }
+        ],
+        "median": {
+          "seconds_to_first_token": 3.800012500025332,
+          "prefill_tps": 867.9474777455421,
+          "write_tps": 41.98021626680407,
+          "seconds_total": 5.63030716648791
+        }
+      },
+      "keywords": {
+        "model": "ornith:35b",
+        "valid_rate": 1.0,
+        "found_rate": 0.5294117647058824,
+        "median_seconds": 0.7328616250306368,
+        "rows": [
+          {
+            "question": "q01",
+            "valid": true,
+            "seconds": 7.083792333025485,
+            "query": "Pluto discovery Clyde Tombaugh Lowell Observatory",
+            "found": true
+          },
+          {
+            "question": "q03",
+            "valid": true,
+            "seconds": 0.7425815830938518,
+            "query": "speed of sound air 20 °C",
+            "found": true
+          },
+          {
+            "question": "q04",
+            "valid": true,
+            "seconds": 0.5420129171106964,
+            "query": "Rutherford gold foil experiment atomic nucleus discovery",
+            "found": true
+          },
+          {
+            "question": "q05",
+            "valid": true,
+            "seconds": 0.9250260000117123,
+            "query": "Foucault pendulum Earth's rotation Panthéon de Paris",
+            "found": true
+          },
+          {
+            "question": "q06",
+            "valid": true,
+            "seconds": 0.7703594581689686,
+            "query": "Marie Curie Poland Polonium Radium",
+            "found": true
+          },
+          {
+            "question": "q07",
+            "valid": true,
+            "seconds": 0.7550185001455247,
+            "query": "bear canister bear bag bear-proof food storage",
+            "found": false
+          },
+          {
+            "question": "q09",
+            "valid": true,
+            "seconds": 0.8437968750949949,
+            "query": "Solar still Solar water disinfection PET bottle water disinfection",
+            "found": false
+          },
+          {
+            "question": "q10",
+            "valid": true,
+            "seconds": 0.7116666669026017,
+            "query": "hypothermia treatment Titanic sinking water temperature",
+            "found": false
+          },
+          {
+            "question": "q11",
+            "valid": true,
+            "seconds": 0.7260707498062402,
+            "query": "altitude sickness symptoms Mount Everest height",
+            "found": false
+          },
+          {
+            "question": "q12",
+            "valid": true,
+            "seconds": 0.6934215419460088,
+            "query": "venomous snake bite most venomous snake",
+            "found": false
+          },
+          {
+            "question": "q13",
+            "valid": true,
+            "seconds": 0.7004522918723524,
+            "query": "edible plant identification water hemlock",
+            "found": false
+          },
+          {
+            "question": "q14",
+            "valid": true,
+            "seconds": 0.9180603749118745,
+            "query": "Proxima Centauri distance Proxima Centauri b colonization",
+            "found": false
+          },
+          {
+            "question": "q16",
+            "valid": true,
+            "seconds": 0.7106933749746531,
+            "query": "Eiffel Tower height visitors",
+            "found": true
+          },
+          {
+            "question": "q21",
+            "valid": true,
+            "seconds": 0.9997263750992715,
+            "query": "cardiopulmonary resuscitation chest compressions rescue breaths ratio",
+            "found": true
+          },
+          {
+            "question": "q22",
+            "valid": true,
+            "seconds": 0.5448655411601067,
+            "query": "Saturn moons",
+            "found": false
+          },
+          {
+            "question": "q24",
+            "valid": true,
+            "seconds": 0.7328616250306368,
+            "query": "SODIS water disinfection plastic bottle",
+            "found": true
+          },
+          {
+            "question": "q25",
+            "valid": true,
+            "seconds": 0.5233524579089135,
+            "query": "Mount Everest height",
+            "found": true
+          }
+        ]
+      }
+    },
+    "flint:40b": {
+      "speed": {
+        "model": "flint:40b",
+        "runner": "mlx",
+        "memory_gb": 23.2,
+        "load_seconds": 5.612831417005509,
+        "error": null,
+        "rows": [
+          {
+            "question": "q18",
+            "prompt_tokens": 1414,
+            "seconds_to_first_token": 4.254327582893893,
+            "prefill_tps": 332.3674476045317,
+            "completion_tokens": 20,
+            "write_tps": 85.5882843099685,
+            "seconds_total": 4.476320582907647
+          },
+          {
+            "question": "q06",
+            "prompt_tokens": 2901,
+            "seconds_to_first_token": 5.345811875071377,
+            "prefill_tps": 542.6678057130969,
+            "completion_tokens": 22,
+            "write_tps": 81.94795499762915,
+            "seconds_total": 5.6020720831584185
+          },
+          {
+            "question": "q08",
+            "prompt_tokens": 3276,
+            "seconds_to_first_token": 5.556834042072296,
+            "prefill_tps": 589.5443295942467,
+            "completion_tokens": 134,
+            "write_tps": 67.13410962734024,
+            "seconds_total": 7.537943209055811
+          },
+          {
+            "question": "q20",
+            "prompt_tokens": 3308,
+            "seconds_to_first_token": 5.585560084087774,
+            "prefill_tps": 592.2414136093315,
+            "completion_tokens": 40,
+            "write_tps": 64.53618212973063,
+            "seconds_total": 6.189872249960899
+          }
+        ],
+        "median": {
+          "seconds_to_first_token": 5.451322958571836,
+          "prefill_tps": 566.1060676536717,
+          "write_tps": 74.5410323124847,
+          "seconds_total": 5.895972166559659
+        }
+      },
+      "keywords": {
+        "model": "flint:40b",
+        "valid_rate": 1.0,
+        "found_rate": 0.4117647058823529,
+        "median_seconds": 0.27791212499141693,
+        "rows": [
+          {
+            "question": "q01",
+            "valid": true,
+            "seconds": 9.124816125025973,
+            "query": "Pluto discovery Percy Lowell Lowell Observatory",
+            "found": false
+          },
+          {
+            "question": "q03",
+            "valid": true,
+            "seconds": 0.2441810411401093,
+            "query": "speed of sound 20 degrees Celsius",
+            "found": false
+          },
+          {
+            "question": "q04",
+            "valid": true,
+            "seconds": 0.2521863339934498,
+            "query": "Rutherford gold foil experiment atomic nucleus",
+            "found": true
+          },
+          {
+            "question": "q05",
+            "valid": true,
+            "seconds": 0.3192458748817444,
+            "query": "Foucault pendulum Earth rotation demonstration",
+            "found": true
+          },
+          {
+            "question": "q06",
+            "valid": true,
+            "seconds": 0.31638725008815527,
+            "query": "Marie Skłodowska-Curie Poland Polonium Radium",
+            "found": true
+          },
+          {
+            "question": "q07",
+            "valid": true,
+            "seconds": 0.22388399997726083,
+            "query": "bear canister bear bag",
+            "found": true
+          },
+          {
+            "question": "q09",
+            "valid": true,
+            "seconds": 0.3226098329760134,
+            "query": "solar still PET bottle water disinfection",
+            "found": false
+          },
+          {
+            "question": "q10",
+            "valid": true,
+            "seconds": 0.42826354200951755,
+            "query": "hypothermia treatment cold water temperature Titanic sinking",
+            "found": false
+          },
+          {
+            "question": "q11",
+            "valid": true,
+            "seconds": 0.23797412496060133,
+            "query": "High altitude sickness Mount Everest",
+            "found": false
+          },
+          {
+            "question": "q12",
+            "valid": true,
+            "seconds": 0.2664613330271095,
+            "query": "snakebite treatment most venomous snake",
+            "found": false
+          },
+          {
+            "question": "q13",
+            "valid": true,
+            "seconds": 0.26701012509875,
+            "query": "edible plant identification toxic mushroom safety",
+            "found": false
+          },
+          {
+            "question": "q14",
+            "valid": true,
+            "seconds": 0.3117532499600202,
+            "query": "Proxima Centauri first human landing Proxima Centauri planets",
+            "found": false
+          },
+          {
+            "question": "q16",
+            "valid": true,
+            "seconds": 0.27791212499141693,
+            "query": "Eiffel Tower height visitors",
+            "found": true
+          },
+          {
+            "question": "q21",
+            "valid": true,
+            "seconds": 0.29727766709402204,
+            "query": "CPR adult chest compressions rescue breaths",
+            "found": true
+          },
+          {
+            "question": "q22",
+            "valid": true,
+            "seconds": 0.21174199995584786,
+            "query": "Saturn moons",
+            "found": false
+          },
+          {
+            "question": "q24",
+            "valid": true,
+            "seconds": 0.3362255000974983,
+            "query": "SODIS water bottle sunlight",
+            "found": true
+          },
+          {
+            "question": "q25",
+            "valid": true,
+            "seconds": 0.17226979206316173,
+            "query": "Mount Everest elevation",
+            "found": false
+          }
+        ]
+      }
+    }
+  },
+  "updated": "2026-12-14T19:51:27"
+}

@@ -18,7 +18,9 @@ catalog_auto = "library/catalog.auto.json"
 [ollama]
 # Ollama's OpenAI-compatible API (ADR 0002) and the model that writes answers (ADR 0003).
 base_url = "http://localhost:11434/v1"
-answer_model = "qwen3.8:27b"
+answer_model = "ornith:35b"
+# The model that turns a question into search keywords; leave it out to use the answer model (step 15).
+# keywords_model = "qwen3.6:35b-a3b"
 # Seconds to wait for the model with no data arriving; it only catches a hung server.
 timeout_seconds = 600.0
 
@@ -71,6 +73,7 @@ questions_dir = "evals/questions"
 runs_dir = "evals/runs"           # one folder per run; not in Git
 baseline_dir = "evals/baseline"   # the accepted run that later runs are gated against
 judge_cases = "evals/judge-cases.toml"
+models_dir = "evals/models"       # the model comparison of step 15 (`eval models`); in Git
 depth = 20                        # passages the search is measured on; the model still reads search.top
 judge_backend = "claude-cli"      # "claude-cli": `claude -p` on your Claude subscription; "openai": an OpenAI-compatible server (Ollama by default)
 judge_model = "sonnet"            # for claude-cli: sonnet, opus or a full name; for openai: the model name, e.g. "qwen3.6:35b-a3b"

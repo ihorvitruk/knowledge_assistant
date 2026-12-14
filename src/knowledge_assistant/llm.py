@@ -9,6 +9,7 @@ how much memory the model takes; it is optional and never used to answer.
 import json
 import re
 import time
+import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -270,6 +271,36 @@ def loaded_model_info(settings: Settings) -> LoadedModel | None:
                 runner=model.get("runner"),
             )
     return None
+
+
+def _native_post(settings: Settings, payload: dict) -> dict:
+    """POST to Ollama's own `/api/generate` (not the OpenAI API): used only to load and unload a model for the comparison."""
+    root = settings.ollama.base_url.rstrip("/").removesuffix("/v1")
+    request = urllib.request.Request(
+        f"{root}/api/generate", data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"}
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=settings.ollama.timeout_seconds) as reply:
+            return json.load(reply)
+    except urllib.error.HTTPError as error:
+        raise LLMError(f"Ollama answered {error.code} for the model '{payload['model']}': is it installed? ollama pull {payload['model']}") from error
+    except (OSError, ValueError) as error:
+        raise LLMError(f"cannot reach Ollama at {root}: {error}. Is it running? Open the Ollama app or run: ollama serve") from error
+
+
+def load_model(settings: Settings, model: str, clock: Callable[[], float] = time.perf_counter) -> float:
+    """Load a model into memory with an empty prompt and return the seconds the request took (a few ms if it was loaded).
+
+    The wall time is used because Ollama leaves `load_duration` out of the reply to an empty prompt.
+    """
+    started = clock()
+    _native_post(settings, {"model": model, "prompt": "", "stream": False})
+    return clock() - started
+
+
+def unload_model(settings: Settings, model: str) -> None:
+    """Free the model's memory now (keep it for 0 seconds), so the next model is measured alone."""
+    _native_post(settings, {"model": model, "prompt": "", "stream": False, "keep_alive": 0})
 
 
 def format_stats(model: str, generation: Generation, loaded: LoadedModel | None) -> list[str]:

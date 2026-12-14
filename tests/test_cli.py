@@ -22,7 +22,7 @@ def test_config_prints_every_setting(capsys):
     assert main(["config"]) == 0
 
     out = capsys.readouterr().out
-    assert "ollama.answer_model = qwen3.8:27b" in out
+    assert "ollama.answer_model = ornith:35b" in out
     assert "ollama.base_url = http://localhost:11434/v1" in out
     assert "library.books_dir = library/books" in out
     assert "library.zim_dir = library/zim" in out

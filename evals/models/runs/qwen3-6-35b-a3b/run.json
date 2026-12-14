@@ -1,0 +1,26 @@
+{
+  "name": "m-qwen3-6-35b-a3b",
+  "created": "2026-12-14T19:56:07",
+  "commit": "2ac1827",
+  "dirty": true,
+  "mode": "rag",
+  "answer_model": "qwen3.6:35b-a3b",
+  "keywords_model": "qwen3.6:35b-a3b",
+  "thinking": null,
+  "top": 8,
+  "depth": 20,
+  "candidates": 30,
+  "rrf_k": 60,
+  "reranker": "bge-reranker-v2-m3",
+  "wiki": {
+    "articles_per_zim": 3,
+    "passages": 30,
+    "passages_per_article": 20,
+    "max_embedded": 150,
+    "disabled": []
+  },
+  "prompt_hash": "6c09c7d40e71",
+  "judge": "sonnet",
+  "judge_version": "dd1193e2994a",
+  "set_hash": "408aea8f5828"
+}

@@ -7,6 +7,7 @@ Questions with what a careful manual search found, so that the assistant is meas
   and lets the set grow toward 100+ questions without one long file.
 - `spot-check.md` is the sample that Ihor checks by hand, with where to look.
 - `judge-cases.toml` holds small cases graded by hand, each built around one trap of a judge model; `eval judge-check` measures how often the judge agrees.
+- `models/` holds the model comparison of step 15 (lesson 15): `models.json` and `report.md` from `eval models` (speed, memory, keywords), and `runs/<model>/` with the scores of each compared run.
 - `baseline/` is the accepted run that every later run is gated against (story 6.5). `runs/` holds the other runs and is not in Git.
 
 ## Running
@@ -19,6 +20,8 @@ uv run knowledge_assistant eval run --name my-run      # the same again: goes on
 uv run knowledge_assistant eval compare baseline my-run
 uv run knowledge_assistant eval accept my-run          # only when the run is accepted: it becomes the baseline
 ```
+
+The model comparison is `uv run knowledge_assistant eval models --models a,b` (speed, memory and keywords of each model, saved in `evals/models/`); the answers of one model are an ordinary run with `KA_OLLAMA__ANSWER_MODEL=<model>`.
 
 A run folder has `run.json` (settings), `answers.jsonl` and `judgments.jsonl` (one line per question, appended as it is done),
 `scores.json` and `report.md`. `eval judge RUN` grades again with the judge in the settings; `eval report RUN` scores again.

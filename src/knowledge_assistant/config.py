@@ -112,10 +112,13 @@ class ServicesSettings(Section):
 
 class OllamaSettings(Section):
     base_url: str = "http://localhost:11434/v1"
-    answer_model: str = "qwen3.8:27b"
+    answer_model: str = "ornith:35b"
     # How long to wait for the model without a single byte arriving. Answers are not
     # limited in length or total time (the brief), so this only catches a hung server.
     timeout_seconds: float = 600.0
+    # The model that turns a question into search keywords; None is the answer model. Another one can be smaller and faster
+    # (step 15: the keywords call is most of the search time).
+    keywords_model: str | None = None
 
 
 class EvalSettings(Section):
@@ -125,6 +128,7 @@ class EvalSettings(Section):
     runs_dir: Path = Path("evals/runs")  # one folder per run; not in Git
     baseline_dir: Path = Path("evals/baseline")  # the accepted run that later runs are gated against; in Git
     judge_cases: Path = Path("evals/judge-cases.toml")  # cases graded by hand, to check the judge
+    models_dir: Path = Path("evals/models")  # the model comparison of step 15: speed, memory, keywords; in Git
     depth: int = Field(20, gt=0)  # passages the search is measured on; the model still reads `search.top`
     judge_backend: Literal["openai", "claude-cli"] = "claude-cli"  # an OpenAI-compatible server, or `claude -p`
     judge_model: str = "sonnet"  # the model that grades the answers (for claude-cli: sonnet, opus, or a full name)

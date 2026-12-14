@@ -181,6 +181,11 @@ def _eval_parser(commands) -> None:
     compare.add_argument("second", help="a run name, a folder, or 'baseline'")
     accept = actions.add_parser("accept", help="make a run the new baseline (evals/baseline/)")
     accept.add_argument("run", help="a run name or a folder")
+    models = actions.add_parser("models", help="compare models: speed, memory and the keywords role (step 15)")
+    models.add_argument("--models", required=True, metavar="LIST", help="model tags, separated by commas: qwen3.8:27b,ornith:35b")
+    models.add_argument("--prompts", type=int, default=4, metavar="N", help="how many baseline prompts to answer, spread over their lengths (default 4)")
+    models.add_argument("--no-speed", action="store_true", help="skip the speed and memory measurement")
+    models.add_argument("--no-keywords", action="store_true", help="skip the keywords measurement")
     actions.add_parser("judge-check", help="grade the hand-graded cases and show how often the judge agrees")
 
 
@@ -529,7 +534,9 @@ def _keywords_from_model(settings: Settings, question: str):
     """The keywords the model makes from the question, and the seconds it took."""
     started = time.perf_counter()
     found = make_keywords(
-        question, lambda system, user: chat_json(settings, system, user, trace_name="keywords llm")
+        question, lambda system, user: chat_json(
+            settings, system, user, model=settings.ollama.keywords_model, trace_name="keywords llm"
+        )
     )
     return found, time.perf_counter() - started
 
@@ -540,7 +547,7 @@ def _wiki_keywords(settings: Settings, question: str, typed: str | None) -> tupl
         return typed.strip(), "typed by you"
     try:
         made, seconds = _keywords_from_model(settings, question)
-        return made.query, f"made by {settings.ollama.answer_model} in {seconds:.1f} s"
+        return made.query, f"made by {settings.ollama.keywords_model or settings.ollama.answer_model} in {seconds:.1f} s"
     except (LLMError, KeywordsError) as error:
         print(f"knowledge_assistant: {error}; searching with the question itself", file=sys.stderr)
         return question.strip(), "the question itself, since the model gave none"
@@ -560,7 +567,7 @@ def make_search_keywords(question: str) -> int:
         return EXIT_FAILED
     print(json.dumps({"keywords": list(found.words)}, ensure_ascii=False))
     print(
-        f"search words: {found.query}\nmodel: {settings.ollama.answer_model}, {seconds:.1f} s",
+        f"search words: {found.query}\nmodel: {settings.ollama.keywords_model or settings.ollama.answer_model}, {seconds:.1f} s",
         file=sys.stderr,
     )
     return EXIT_OK

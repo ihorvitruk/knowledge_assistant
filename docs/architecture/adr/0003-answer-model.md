@@ -37,3 +37,13 @@ llama.cpp and MLX builds; the others are pulled when the comparison runs.
 - The model name is a config setting, never written in code; the chat can switch models (Epic 4).
 - The comparison is one of the first real eval runs, and its report is kept for the course and the CV.
 - A newer model can join the list at any time by running the same eval.
+
+## Final decision (step 15, 2026-12-14)
+
+Measured in lesson 15 on four installed models (the others of the shortlist were not tried): `qwen3.8:27b` (the baseline), `qwen3.6:35b-a3b`, `ornith:35b`, `flint:40b`.
+
+- **Answers and keywords: `ornith:35b`** (21.5 GB, `llamacpp` engine). It passed the gate of step 13, has the best `hit@8` (0.76) and `facts@8` (0.65), a median answer of 52 s against 84 s, and 3.8 s to the first token against 50.8 s (prefill 868 against 68 tokens per second).
+  The keywords come from the same model (valid 17 of 17, median 0.7 s); `[ollama] keywords_model` can name another one.
+- **Judge: Claude Sonnet** through `claude -p` (19 of 19 on the hand-graded cases); the local models agree in 15 to 18 of 19.
+- Not chosen: `qwen3.6:35b-a3b` (the gate failed on faithfulness, 0.90: stricter wording than the passages and wrong citation numbers); `flint:40b` (correctness 0.57, the weakest judge); `qwen3.8:27b` stays the reference, with a 50 s wait for the first word.
+- **Open:** the engine question on one model (needs a GGUF build of `qwen3.8:27b`), and the smaller models of the shortlist: "the smallest that passes" holds only among the installed models.

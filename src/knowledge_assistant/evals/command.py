@@ -14,7 +14,18 @@ from knowledge_assistant.evals.questions import QuestionError, load_questions
 from knowledge_assistant.evals.report import comparison_lines
 from knowledge_assistant.evals.runner import Pipeline, run_answers
 from knowledge_assistant.evals.session import accept, new_run, read_scores, set_judge, write_scores
-from knowledge_assistant.llm import chat_json, stream_chat
+from knowledge_assistant.evals.models import (
+    measure_keywords,
+    measure_speed,
+    messages_of,
+    pick_records,
+    report_lines,
+    save_results,
+    with_models,
+)
+from knowledge_assistant.evals.runner import read_records
+from knowledge_assistant.keywords import make_keywords
+from knowledge_assistant.llm import chat_json, load_model, loaded_model_info, stream_chat, unload_model
 
 EXIT_OK, EXIT_FAILED, EXIT_USAGE = 0, 1, 2
 
@@ -65,6 +76,80 @@ def _score(settings: Settings, questions, folder: Path) -> int:
     return EXIT_OK if result.passed else EXIT_FAILED
 
 
+def _n(value: float | None, digits: int = 1) -> str:
+    return "–" if value is None else f"{value:.{digits}f}"
+
+
+def _compare_models(settings: Settings, questions, args) -> int:
+    """`eval models`: for each model, speed and memory on the baseline's prompts, and the keywords role (step 15)."""
+    from knowledge_assistant.llm import LLMError
+    from knowledge_assistant.wiki import Kiwix, KiwixError
+
+    names = [name.strip() for name in args.models.split(",") if name.strip()]
+    texts = {q.id: q.question for q in questions}
+    prompts = []
+    if not args.no_speed:
+        records = read_records(settings.eval.baseline_dir / "answers.jsonl")
+        picked = [r for r in pick_records(records, args.prompts) if r["id"] in texts]
+        if not picked:
+            print("knowledge_assistant: the baseline has no answers to take prompts from", file=sys.stderr)
+            return EXIT_USAGE
+        prompts = [(r["id"], messages_of(r, texts[r["id"]])) for r in picked]
+        _say(f"prompts: {', '.join(f'{qid} ({sum(len(m['content']) for m in msgs) // 4} tokens, about)' for qid, msgs in prompts)}")
+
+    find = None
+    if not args.no_keywords:
+        kiwix = Kiwix(settings.services.kiwix_url)
+        try:
+            zims = [zim for zim in kiwix.zims() if zim.fulltext]
+        except KiwixError as error:
+            print(f"knowledge_assistant: {error}", file=sys.stderr)
+            return EXIT_FAILED
+
+        def find(query: str) -> list[str]:
+            links: list[str] = []
+            for zim in zims:
+                try:
+                    links += [hit.link for hit in kiwix.search(zim.id, query, limit=settings.wiki.articles_per_zim).hits]
+                except KiwixError:
+                    continue
+            return links
+
+    folder = settings.eval.models_dir
+    failed = False
+    for name in names:
+        own = with_models(settings, name)
+        _say(f"\n== {name}")
+        for other in names:  # one model in memory at a time, so the memory and the speed are its own
+            try:
+                unload_model(own, other)
+            except LLMError:
+                pass
+        speed = keywords = None
+        if not args.no_speed:
+            speed = measure_speed(
+                name, prompts,
+                generate=lambda model, messages: stream_chat(own, messages, thinking="none", trace_name="compare"),
+                warm=lambda model: load_model(own, model), unload=lambda model: None, info=lambda model: loaded_model_info(own),
+            )  # fmt: skip
+            failed |= speed.error is not None
+            _say(f"  speed: {speed.error or f'prefill {_n(speed.median('prefill_tps'))} tok/s, writing {_n(speed.median('write_tps'))} tok/s, {speed.memory_gb} GB, {speed.runner}'}")
+        if not args.no_keywords:
+            keywords = measure_keywords(
+                name, questions,
+                make=lambda model, text: make_keywords(text, lambda system, user: chat_json(own, system, user, model=model, trace_name="keywords llm")),
+                find=find,
+            )  # fmt: skip
+            _say(f"  keywords: valid {_n(keywords.valid_rate, 2)}, article found {_n(keywords.found_rate, 2)}, median {_n(keywords.median_seconds)} s")
+        try:
+            unload_model(own, name)
+        except LLMError:
+            pass
+        save_results(folder, speed=speed, keywords=keywords)
+    _say(f"\nsaved: {folder / 'models.json'}, {folder / 'report.md'}")
+    return EXIT_FAILED if failed else EXIT_OK
+
+
 def run_eval_command(args, load_search) -> int:
     from knowledge_assistant.cli import read_settings
 
@@ -76,6 +161,9 @@ def run_eval_command(args, load_search) -> int:
     except QuestionError as error:
         print(f"knowledge_assistant: {error}", file=sys.stderr)
         return EXIT_USAGE
+
+    if args.action == "models":
+        return _compare_models(settings, questions, args)
 
     if args.action == "judge-check":
         results = check_judge(make_judge(settings), load_cases(settings.eval.judge_cases))

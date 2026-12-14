@@ -38,3 +38,8 @@ total time.
   with their choice in ADRs 0004 and 0005.
 - Time to the first token and total time are traced for every LLM call (Epic 7), so the engine and
   model comparison uses the same numbers.
+
+## Result of the measurement (step 15)
+
+On our real prompts (1,590 to 4,088 tokens, thinking off) the `llamacpp` model read at 868 tokens per second and wrote at 42; the `mlx` models read at 553 to 566 and wrote at 59 to 75, and the dense `mlx` 27B model read at 68 and wrote at 13.
+This matches the benchmarks above (llama.cpp reads long prompts faster, MLX writes faster), but the models differ, so it is a hint: the same model on both engines was not measured (lesson 15). The decision stands: Ollama through its OpenAI-compatible API.
