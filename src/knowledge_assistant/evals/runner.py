@@ -11,6 +11,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
+from knowledge_assistant import tracing
 from knowledge_assistant.answer import build_messages, sources_from
 from knowledge_assistant.answer.sources import Source
 from knowledge_assistant.evals.questions import Planted, Question
@@ -78,7 +79,21 @@ def _record(question: Question, mode: str) -> dict:
     }  # fmt: skip
 
 
-def _answer_one(question: Question, pipeline: Pipeline, top: int, depth: int, search: bool) -> dict:
+def _answer_one(
+    question: Question, pipeline: Pipeline, top: int, depth: int, search: bool, session: str | None = None
+) -> dict:
+    """One question through the pipeline, as one trace: tagged `eval`, with the run's name as the session."""
+    with tracing.span(
+        "eval question", input=question.question, trace_name=f"eval {question.id}",
+        tags=["eval", "rag" if search else "no_search"], session=session, environment="eval",
+    ) as step:  # fmt: skip
+        record = _answer(question, pipeline, top, depth, search)
+        step.output(record["answer"])
+        step.metadata(question_id=question.id, mode=record["mode"], keywords=record["keywords"])
+        return record
+
+
+def _answer(question: Question, pipeline: Pipeline, top: int, depth: int, search: bool) -> dict:
     record = _record(question, "rag" if search else "no_search")
     if not search:
         messages = [{"role": "user", "content": question.question}]
@@ -124,6 +139,7 @@ def run_answers(
     depth: int,
     search: bool = True,
     log: Callable[[str], None] = lambda line: None,
+    trace_session: str | None = None,
 ) -> RunOutcome:
     """Answer each question that has no good record yet, and append its record to `answers.jsonl` at once.
 
@@ -138,7 +154,7 @@ def run_answers(
             outcome.skipped.append(question.id)
             continue
         try:
-            record = _answer_one(question, pipeline, top, depth, search)
+            record = _answer_one(question, pipeline, top, depth, search, trace_session)
         except (LLMError, SearchFailed) as error:
             record = _record(question, "rag" if search else "no_search") | {"error": str(error)}
             outcome.failed.append(question.id)

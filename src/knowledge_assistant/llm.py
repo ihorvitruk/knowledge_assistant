@@ -16,6 +16,7 @@ from dataclasses import dataclass
 
 import openai
 
+from knowledge_assistant import tracing
 from knowledge_assistant.config import Settings
 
 DIAGNOSTIC_TIMEOUT_SECONDS = 3
@@ -65,6 +66,7 @@ def stream_chat(
     thinking: str | None = None,
     on_text: Callable[[str], None] | None = None,
     clock: Callable[[], float] = time.perf_counter,
+    trace_name: str = "answer",
 ) -> Generation:
     """Send a chat to the model and read the answer as a stream of small pieces.
 
@@ -73,6 +75,30 @@ def stream_chat(
     `reasoning_effort` level ("none" turns thinking off); None leaves the
     model's default. `clock` is replaceable so tests can script the time.
     """
+    with tracing.span(trace_name, kind="generation", model=settings.ollama.answer_model, input=messages) as step:
+        generation = _stream_chat(settings, messages, thinking, on_text, clock)
+        step.output(generation.text)
+        step.usage(prompt_tokens=generation.prompt_tokens, completion_tokens=generation.completion_tokens)
+        step.first_token_after(generation.seconds_to_first_token)
+        step.metadata(
+            reasoning_effort=thinking,
+            thinking_characters=generation.thinking_characters,
+            cached_prompt_tokens=generation.cached_prompt_tokens,
+            seconds_total=round(generation.seconds_total, 2),
+            seconds_to_first_token=generation.seconds_to_first_token and round(generation.seconds_to_first_token, 2),
+            seconds_to_first_answer_token=generation.seconds_to_first_answer_token
+            and round(generation.seconds_to_first_answer_token, 2),
+        )
+        return generation
+
+
+def _stream_chat(
+    settings: Settings,
+    messages: list[dict],
+    thinking: str | None,
+    on_text: Callable[[str], None] | None,
+    clock: Callable[[], float],
+) -> Generation:
     ollama = settings.ollama
     client = _client(settings)
     extra_body = {"reasoning_effort": thinking} if thinking else None
@@ -184,6 +210,7 @@ def chat_json(
     model: str | None = None,
     base_url: str | None = None,
     api_key: str | None = None,
+    trace_name: str = "chat_json",
 ) -> dict:
     """Ask the model for one JSON object, with no thinking and no randomness.
 
@@ -194,18 +221,28 @@ def chat_json(
     """
     client = _client(settings, base_url, api_key)
     extra_body = {"reasoning_effort": thinking} if thinking else None
-    with _translate_errors(settings):
-        for _ in range(attempts):
-            response = client.chat.completions.create(
-                model=model or settings.ollama.answer_model,
-                messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-                temperature=0,
-                extra_body=extra_body,
-            )
-            data = parse_json_object(response.choices[0].message.content or "")
-            if data is not None:
-                return data
-    raise LLMError("the model did not answer with a JSON object")
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    with tracing.span(trace_name, kind="generation", model=model or settings.ollama.answer_model, input=messages) as step:
+        with _translate_errors(settings):
+            for attempt in range(1, attempts + 1):
+                response = client.chat.completions.create(
+                    model=model or settings.ollama.answer_model,
+                    messages=messages,
+                    temperature=0,
+                    extra_body=extra_body,
+                )
+                usage = response.usage
+                step.usage(
+                    prompt_tokens=usage.prompt_tokens if usage else None,
+                    completion_tokens=usage.completion_tokens if usage else None,
+                )
+                content = response.choices[0].message.content or ""
+                step.output(content)
+                step.metadata(attempt=attempt, reasoning_effort=thinking)
+                data = parse_json_object(content)
+                if data is not None:
+                    return data
+        raise LLMError("the model did not answer with a JSON object")
 
 
 def loaded_model_info(settings: Settings) -> LoadedModel | None:

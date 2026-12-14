@@ -18,6 +18,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
+from knowledge_assistant import tracing
 from knowledge_assistant.index.qdrant import QdrantError
 from knowledge_assistant.search.books import Result
 from knowledge_assistant.wiki.kiwix import KiwixError
@@ -65,6 +66,28 @@ def _candidates(books: list[Result], wiki: list[WikiResult]) -> list[Candidate]:
     ]
 
 
+def _snippet(text: str, limit: int = 200) -> str:
+    return text if len(text) <= limit else text[:limit] + "..."
+
+
+def _book_summary(results: list[Result]) -> list[dict]:
+    return [
+        {"book": r.hit.payload["book"], "where": r.hit.payload.get("location"), "score": round(r.hit.score, 4), "text": _snippet(r.hit.payload["text"])}
+        for r in results
+    ]  # fmt: skip
+
+
+def _wiki_summary(search: WikiSearch) -> dict:
+    return {
+        "zims_searched": search.zims_searched, "articles": search.articles, "scored": search.passages,
+        "duplicates": search.duplicates, "capped": search.capped, "skipped": search.skipped,
+        "passages": [
+            {"article": r.passage.title, "section": r.passage.section, "score": round(r.score, 4), "text": _snippet(r.passage.text)}
+            for r in search.results
+        ],
+    }  # fmt: skip
+
+
 def _overlaps(first: str, second: str) -> bool:
     """Does one of the two start with the end of the other?"""
     a, b = fingerprint(first), fingerprint(second)
@@ -85,27 +108,49 @@ def search_all(
     """The `top` passages of the books and Wikipedia together, best first.
 
     `find_keywords` gives (the keywords, how they were made) and `find_wiki` takes the keywords.
+    Each stage is a step in the trace: keywords, books, wiki, rerank, inside one `search` step.
     """
     question = question.strip()
     if not question:
         raise ValueError("the question is empty")
+    with tracing.span("search", input={"question": question, "top": top}) as step:
+        outcome = _search_all(question, top, find_books, find_keywords, find_wiki, rerank)
+        step.output(
+            {
+                "keywords": outcome.keywords,
+                "results": [
+                    {"source": r.candidate.source, "document": r.candidate.document, "score": round(r.score, 4)}
+                    for r in outcome.results
+                ],
+                "notes": outcome.notes,
+                "seconds": {k: round(v, 2) for k, v in outcome.seconds.items()},
+            }
+        )
+        return outcome
+
+
+def _search_all(question, top, find_books, find_keywords, find_wiki, rerank) -> Combined:
     outcome = Combined()
     begun = time.perf_counter()
 
     def timed_keywords() -> tuple[str, str, float]:
         started = time.perf_counter()
-        words, note = find_keywords()
+        with tracing.span("keywords", input=question) as step:
+            words, note = find_keywords()
+            step.output({"keywords": words, "how": note})
         return words, note, time.perf_counter() - started
 
     errors: list[str] = []
     with ThreadPoolExecutor(1) as pool:
-        keywords = pool.submit(timed_keywords)
+        keywords = pool.submit(tracing.in_context(timed_keywords))
 
         started = time.perf_counter()
         books: list[Result] = []
         books_failed = False
         try:
-            books = find_books()
+            with tracing.span("books", input=question) as step:
+                books = find_books()
+                step.output(_book_summary(books))
         except QdrantError as error:
             books_failed = True
             errors.append(f"the books: {error}")
@@ -118,7 +163,9 @@ def search_all(
     wiki: list[WikiResult] = []
     wiki_failed = False
     try:
-        outcome.wiki = find_wiki(outcome.keywords)
+        with tracing.span("wiki", input=outcome.keywords) as step:
+            outcome.wiki = find_wiki(outcome.keywords)
+            step.output(_wiki_summary(outcome.wiki))
         wiki = outcome.wiki.results
         if not wiki:
             outcome.notes.append("Wikipedia had nothing: no article matched the keywords")
@@ -143,7 +190,14 @@ def search_all(
             candidates.append(candidate)
 
     started = time.perf_counter()
-    scores = rerank(question, [c.text for c in candidates]) if candidates else []
+    with tracing.span("rerank", input={"question": question, "candidates": len(candidates)}) as step:
+        scores = rerank(question, [c.text for c in candidates]) if candidates else []
+        step.output(
+            [
+                {"source": c.source, "document": c.document, "score": round(score, 4), "text": _snippet(c.text, 100)}
+                for c, score in sorted(zip(candidates, scores, strict=True), key=lambda pair: -pair[1])
+            ]
+        )
     outcome.seconds["rerank"] = time.perf_counter() - started
 
     chosen: list[Ranked] = []

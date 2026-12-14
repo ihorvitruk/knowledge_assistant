@@ -135,7 +135,7 @@ def run_eval_command(args, load_search) -> int:
 
     started = time.perf_counter()
     pipeline = Pipeline(search=search, answer=lambda messages: stream_chat(settings, messages, thinking=args.thinking))
-    outcome = run_answers(questions, pipeline, folder, top=top, depth=settings.eval.depth, search=not args.no_search, log=_say)
+    outcome = run_answers(questions, pipeline, folder, top=top, depth=settings.eval.depth, search=not args.no_search, log=_say, trace_session=folder.name)
     _say(f"answers: {len(outcome.done)} new, {len(outcome.skipped)} kept from before, {len(outcome.failed)} failed, "
          f"in {time.perf_counter() - started:.0f} s")  # fmt: skip
     if not args.no_judge:

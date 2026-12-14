@@ -22,8 +22,8 @@ These files are the record: each accepted ADR is written here and committed on i
 
 ## Memory budget
 
-Everything fits in 48 GB with about 10–15 GB to spare before Langfuse; Langfuse is the one unknown and
-is measured first. Only one answer model is loaded at a time.
+Everything fits in 48 GB with about 10–15 GB to spare before Langfuse; Langfuse was the one unknown and
+was measured in step 14: about 2.2 to 2.5 GB, so it fits and stays. Only one answer model is loaded at a time.
 
 | What | Runs on | Memory | How we know |
 | --- | --- | --- | --- |
@@ -34,8 +34,9 @@ is measured first. Only one answer model is loaded at a time.
 | Qdrant with the book index | Docker | under 1 GB | the books hold about 15.6 million characters, about 10,000 passages |
 | kiwix-serve with 13 ZIM files | Docker | under 1 GB | estimate; it reads the files from disk |
 | Postgres | Docker | under 0.5 GB | estimate |
-| Langfuse stack | Docker | not known | measured first; its docs suggest a 16 GiB machine for the whole stack |
+| Langfuse stack (6 containers, `--profile tracing`) | Docker | 2.2–2.5 GB | measured in step 14: 2.21 GiB right after start, 2.16 GiB after a traced `ask` (web 0.96–1.3, ClickHouse 0.4–0.7, worker 0.43, the rest about 0.15) |
 | **Total without Langfuse** | | **33–38 GB** | |
+| **Total with Langfuse** | | **35–41 GB** | |
 
 - macOS lets the GPU use only part of the memory, by default roughly three quarters (about 36 GB here).
   The model, its cache and the two small models together need about 23–26 GB, within that limit.
@@ -43,7 +44,7 @@ is measured first. Only one answer model is loaded at a time.
   cannot squeeze the model. Measured in step 1: Qdrant, Kiwix and Postgres together use about 75 MB at rest.
 - Ollama keeps one model loaded (`OLLAMA_MAX_LOADED_MODELS=1`); the model comparison (ADR 0003) loads
   the candidates one after another.
-- If Langfuse needs more than what is left, ADR 0011 switches to Phoenix.
+- Langfuse fits (step 14), so ADR 0011 stays as decided and Phoenix is not needed. Note that the Colima VM has 8 GiB and the six containers use about a third of it.
 
 ## Open questions
 
@@ -52,7 +53,7 @@ written back into its ADR.
 
 | Question | Answered in | ADR |
 | --- | --- | --- |
-| How much memory does the Langfuse stack take with the model loaded? Langfuse or Phoenix? | the first tracing step | 0011 |
+| How much memory does the Langfuse stack take with the model loaded? Langfuse or Phoenix? | the first tracing step | 0011 (answered in step 14: about 2.3 GB, Langfuse) |
 | Which Ollama engine, llama.cpp or MLX, is faster on our long prompts? | the model comparison | 0002, 0003 |
 | Which model is the smallest that passes the gate? | the model comparison | 0003 |
 | Do all 13 ZIM files carry a full-text index? | the first Kiwix step | 0006 |

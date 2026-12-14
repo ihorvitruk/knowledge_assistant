@@ -11,6 +11,7 @@ from importlib.metadata import version
 
 from pydantic import BaseModel, ValidationError
 
+from knowledge_assistant import tracing
 from knowledge_assistant.books import (
     Book,
     BookSkipped,
@@ -196,7 +197,9 @@ def flatten(model: BaseModel, prefix: str = "") -> Iterator[tuple[str, object]]:
 def read_settings() -> Settings | None:
     """Load the settings, or print what is wrong with them and return None."""
     try:
-        return load_settings()
+        settings = load_settings()
+        tracing.start_from_settings(settings)
+        return settings
     except ValidationError as error:
         print(
             f"knowledge_assistant: the settings are not valid ({CONFIG_FILE} and KA_ environment variables):",
@@ -525,7 +528,9 @@ def index_books() -> int:
 def _keywords_from_model(settings: Settings, question: str):
     """The keywords the model makes from the question, and the seconds it took."""
     started = time.perf_counter()
-    found = make_keywords(question, lambda system, user: chat_json(settings, system, user))
+    found = make_keywords(
+        question, lambda system, user: chat_json(settings, system, user, trace_name="keywords llm")
+    )
     return found, time.perf_counter() - started
 
 
@@ -927,11 +932,21 @@ def ask_model(question: str, no_search: bool, thinking: str | None, top: int | N
     settings = read_settings()
     if settings is None:
         return EXIT_USAGE
+    # One trace for the whole question (step 14); the steps of the search, the prompt and the model are inside it.
+    with tracing.span(
+        "ask", input=question, trace_name="ask", tags=["ask", "no_search" if no_search else "rag"], environment="chat"
+    ) as step:  # fmt: skip
+        return _ask(settings, step, question, no_search, thinking, top, full)
 
+
+def _ask(
+    settings: Settings, step, question: str, no_search: bool, thinking: str | None, top: int | None, full: bool
+) -> int:
     if no_search:
         generation = _stream_to_stdout(settings, [{"role": "user", "content": question}], thinking)
         if generation is None:
             return EXIT_FAILED
+        step.output(generation.text)
         print()
         _print_numbers(settings, generation)
         return EXIT_OK
@@ -963,6 +978,8 @@ def ask_model(question: str, no_search: bool, thinking: str | None, top: int | N
     print()
 
     checked = check_citations(generation.text, len(sources))
+    step.output(generation.text)
+    step.metadata(cited=sorted(checked.cited), unknown_citations=sorted(checked.unknown), keywords=found.keywords)
     if checked.cited:
         print("\nSources:")
         for line in answer_report.sources_lines(sources, checked.cited, full):
@@ -1025,4 +1042,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 def run() -> None:
     """Entry point of the installed `knowledge_assistant` command."""
-    sys.exit(main())
+    try:
+        code = main()
+    finally:
+        tracing.flush()  # send the trace before the program ends
+    sys.exit(code)

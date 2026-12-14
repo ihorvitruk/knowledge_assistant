@@ -11,6 +11,7 @@ a new passage (`_harmless`).
 
 import re
 
+from knowledge_assistant import tracing
 from knowledge_assistant.answer.sources import Source
 
 SYSTEM = """You answer a question from numbered passages. The passages come from the user's own books and from Wikipedia.
@@ -44,6 +45,13 @@ def _label(source: Source) -> str:
 
 def build_messages(question: str, sources: list[Source]) -> list[dict]:
     """The messages for the model: the rules, then the passages and the question."""
+    with tracing.span("prompt", input={"question": question.strip(), "passages": len(sources)}) as step:
+        messages = _messages(question, sources)
+        step.output(messages)
+        return messages
+
+
+def _messages(question: str, sources: list[Source]) -> list[dict]:
     if sources:
         blocks = [
             f'<passage number="{source.number}" source="{_label(source)}">\n{_harmless(source.text.strip())}\n</passage>'

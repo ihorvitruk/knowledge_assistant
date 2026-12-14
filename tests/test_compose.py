@@ -16,8 +16,29 @@ def compose() -> dict:
     return yaml.safe_load(COMPOSE_FILE.read_text())
 
 
-def test_the_stack_has_the_three_services(compose):
-    assert set(compose["services"]) == {"qdrant", "kiwix", "postgres"}
+CORE = {"qdrant", "kiwix", "postgres"}
+
+
+def test_the_stack_has_the_three_services_and_the_tracing_ones(compose):
+    tracing = {name for name, service in compose["services"].items() if service.get("profiles") == ["tracing"]}
+    assert set(compose["services"]) - tracing == CORE
+    assert tracing == {
+        "langfuse-web", "langfuse-worker", "langfuse-clickhouse", "langfuse-minio", "langfuse-redis", "langfuse-postgres",
+    }  # fmt: skip
+
+
+def test_only_the_langfuse_web_app_is_published_and_telemetry_is_off(compose):
+    published = [n for n, s in compose["services"].items() if n.startswith("langfuse") and s.get("ports")]
+    assert published == ["langfuse-web"]
+    assert compose["services"]["langfuse-web"]["environment"]["TELEMETRY_ENABLED"] == "false"
+
+
+def test_the_default_tracing_settings_match_the_compose_file(compose):
+    settings = load_settings().tracing
+    environment = compose["services"]["langfuse-web"]["environment"]
+    assert urlparse(settings.url).port == host_port(compose["services"]["langfuse-web"], 3000)
+    assert settings.public_key == environment["LANGFUSE_INIT_PROJECT_PUBLIC_KEY"]
+    assert settings.secret_key.get_secret_value() == environment["LANGFUSE_INIT_PROJECT_SECRET_KEY"]
 
 
 def test_every_image_is_pinned_to_a_version(compose):

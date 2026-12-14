@@ -4,21 +4,22 @@ For a new session: read this file after `CLAUDE.md`. It holds what a session nee
 lessons or the ADRs: the state, the way of working, how to set up a machine, and what earlier steps found that later
 steps must use. Keep it current: at the end of every step, update the status and the findings (see "At the end of a step").
 
-Last updated: 2026-12-14, after step 13 (not yet committed when this was written; the commit is `Step 13: ...`).
+Last updated: 2026-12-14, after step 14 (not yet committed when this was written; the commit is `Step 14: tracing with Langfuse`; Ihor confirmed the check).
 
 ## Where we are
 
-- Steps 0 to 13 and 5.1 are done. **The next step is 14: "Tracing"** (plan table in `docs/plan/README.md`; stories 7.1, 7.2, 7.4; ADR 0011).
+- Steps 0 to 14 and 5.1 are done. **The next step is 15: "Model comparison"** (plan table in `docs/plan/README.md`; ADRs 0002, 0003).
   The answer path (steps 0 to 11) works, step 12 wrote the evals lesson and the reference set (`evals/`), and step 13 built `eval` and saved the first baseline (`evals/baseline/`).
-- 542 tests pass (`uv run pytest -q`, from the project root).
+- 564 tests pass (`uv run pytest -q`, from the project root).
 - What works now, as commands (`uv run knowledge_assistant <command>`): `config`, `check`, `catalog [--fill]`, `books --dry-run`,
   `passages`, `embed`, `index`, `search "..."` (books and Wikipedia ranked together by the reranker), `search books "..."`, `zims`, `keywords "..."`, `search wiki "..."`,
   `ask "..."` (the answer with `[n]` citations and the sources under it; `--top N`, `--full`, `--thinking LEVEL`), `ask --no-search "..."` (the model alone),
   `eval run|judge|report|compare|accept|judge-check` (the eval runner, lesson 13; `evals/README.md` has the short form).
+  Tracing is off by default: `docker compose --profile tracing up -d` starts Langfuse (http://localhost:3000, login `local@localhost.localdomain` / `knowledge-assistant`), `KA_TRACING__ENABLED=true` (or `[tracing] enabled = true`) makes `ask`, `search` and `eval` leave traces (lesson 14).
 - Lessons for each step are in `docs/lessons/` (`NN-name.md` in English, `NN-name.uk.md` in Ukrainian). The latest are the best
-  description of how the code works: 06 (index), 07 (hybrid book search), 08 (Wikipedia search), 09 (keywords), 10 (the reranker and the combined search), 11 (the answer: prompt, citations, sources), 12 (evals: the theory and the reference set), 13 (the eval runner, the judge, the baseline).
+  description of how the code works: 06 (index), 07 (hybrid book search), 08 (Wikipedia search), 09 (keywords), 10 (the reranker and the combined search), 11 (the answer: prompt, citations, sources), 12 (evals: the theory and the reference set), 13 (the eval runner, the judge, the baseline), 14 (tracing with Langfuse).
 - The plan, the product, the architecture and the brief are also Claude Docs (links in `CLAUDE.md`). Every step's status is `done` in
-  both the repository plan and the Claude Docs plan up to step 13.
+  both the repository plan and the Claude Docs plan up to step 14.
 
 ## Starting a step in a fresh session (the default)
 
@@ -82,8 +83,8 @@ Ihor has a second laptop with 16 GB; the 18 GB answer model does not fit there, 
 `src/knowledge_assistant/`: `config.py` (typed settings; env `KA_SECTION__NAME` over `config.toml` over defaults), `cli.py` (argparse, one function per command), `llm.py` (Ollama
 through the OpenAI client; `stream_chat`, `chat_json`), `checks.py` (the three service checks), `books/` (readers for PDF, EPUB, DOCX, TXT; the catalog and the
 automatic titles), `passages/` (sentence splitter, token counter, chunker), `embeddings/` (our own XLM-RoBERTa bge-m3 on the GPU: dense and sparse vectors), `index/` (Qdrant client over plain HTTP,
-the sync of the index by a key per book), `search/` (hybrid search of the books; `combined.py` joins the two sources and the reranker), `rerank/` (our own bge-reranker-v2-m3 on the GPU), `answer/` (the prompt, the citation check, the sources: step 11), `wiki/` (Kiwix client, articles into passages, Wikipedia search), `keywords.py` (question into English keywords).
-Each package has a `report.py` with the lines its command prints. Settings sections: `library`, `ollama`, `services`, `passages`, `models` (also the reranker), `index`, `search`, `wiki`.
+the sync of the index by a key per book), `search/` (hybrid search of the books; `combined.py` joins the two sources and the reranker), `tracing.py` (OpenTelemetry spans for Langfuse, step 14: `with tracing.span(...)`, off unless `[tracing] enabled`), `rerank/` (our own bge-reranker-v2-m3 on the GPU), `answer/` (the prompt, the citation check, the sources: step 11), `wiki/` (Kiwix client, articles into passages, Wikipedia search), `keywords.py` (question into English keywords).
+Each package has a `report.py` with the lines its command prints. Settings sections: `library`, `ollama`, `services`, `passages`, `models` (also the reranker), `index`, `search`, `wiki`, `eval`, `tracing`.
 
 Data flow today: books are read, cut into passages, embedded (dense 1,024 numbers + sparse word weights) and stored in Qdrant (collection `books`, one point per passage, payload with
 the citation details). A question is embedded and searched by meaning and by words in one Qdrant query, fused by rank (RRF). For Wikipedia: the question is turned
@@ -136,7 +137,13 @@ downloaded. Run `uv run pytest` from the project root (not from `tests/`).
     (15 of 25 questions get 7 or 8 Wikipedia passages in the top 8); 8 questions never get their article from Kiwix. q21 lost the disagreement this way. Step 15 and any search change should be gated with `eval compare baseline <run>`.
     (g) The SAS handbook's OCR error ("S70ml") reached an answer (q09: "70 ml"). (h) Read the answers, not only the totals: the first scoring had two bugs in our own code checks (a refusal that cites what the passages do
     cover; Spanish taken for French), both fixed. (i) Answer models change scores only if compared on the same judge (`JUDGE_VERSION` + model are in `run.json`).
-14. **Machine state seen on 2026-12-14:** Ollama was not running (start `ollama serve`), and Postgres could not start because another process held port 5432 (not needed until the chat history step; do not stop the other process without asking Ihor).
+14. **Step 14 did this** (lesson 14): (a) Langfuse 4.98.0 (6 containers, `docker compose --profile tracing up -d`; a compose profile, so the normal `up -d` stays light) takes 2.2 GiB next to the model, so ADR 0011 stands and Phoenix is not needed;
+    it publishes only `127.0.0.1:3000`; the project, keys (`pk-lf-local` / `sk-lf-local`) and user are created at its first start and are the defaults in `config.py` (a test keeps them in step); the MinIO image is pinned by digest because only `latest` exists.
+    (b) Spans are OpenTelemetry spans with `langfuse.*` attributes sent to `/api/public/otel/v1/traces` with Basic auth and `x-langfuse-ingestion-version: 4`; v4 is "events only", so the old `/api/public/traces` API does not work: read traces with `/api/public/v2/observations` (Basic auth with the keys).
+    (c) New code that calls the model or a search stage should use `with tracing.span(...)` (kind `generation` for a model call); a thread needs `tracing.in_context(function)` to join the trace. Tracing never raises and a dead server is named once on stderr.
+    (d) Real trace of one `ask`: search 23 s of which the keywords call 17 s, 3,068 prompt tokens, 45 s to the first token, 412 tokens. The keywords call is most of the search time: look at it in step 15 and in any search speed-up.
+    (e) Eval questions are traced with environment `eval`, tags `eval`/`rag`, session = run name; chat is environment `chat`. `index`/`embed` are not traced. Scores (ratings, eval grades) in Langfuse are step 20.
+15. **Machine state seen on 2026-12-14:** Ollama was not running (start `ollama serve`), and Postgres could not start because another process held port 5432 (`duncan-postgres-1`, another project's container; `docker compose up -d` showed ours as up without the port: check before step 16) (not needed until the chat history step; do not stop the other process without asking Ihor).
 
 ## Standing permissions from Ihor
 

@@ -77,3 +77,12 @@ judge_model = "sonnet"            # for claude-cli: sonnet, opus or a full name;
 # judge_base_url = "https://..."  # another OpenAI-compatible server for the judge (default: Ollama)
 # judge_api_key_env = "JUDGE_API_KEY"  # the environment variable that holds that server's key
 judge_thinking = "none"
+
+[tracing]
+# Traces of every ask and eval question in a local Langfuse (plan step 14). Off by default.
+# Start it with: docker compose --profile tracing up -d   (then open http://localhost:3000)
+# The login is local@localhost.localdomain / knowledge-assistant; the keys below are made by docker-compose.yml.
+enabled = false
+url = "http://localhost:3000"
+public_key = "pk-lf-local"
+secret_key = "sk-lf-local"

@@ -6,6 +6,8 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "openai>=2",
+    "opentelemetry-exporter-otlp-proto-http>=1.46.1",
+    "opentelemetry-sdk>=1.46.1",
     "psycopg[binary]>=3.2",
     "pydantic-settings>=2.5",
     "pypdfium2>=5.15.2",

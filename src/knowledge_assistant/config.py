@@ -133,6 +133,18 @@ class EvalSettings(Section):
     judge_thinking: str | None = "none"  # the judge's reasoning level; None leaves the model's default
 
 
+class TracingSettings(Section):
+    """Tracing to a local Langfuse (ADR 0011, step 14). Off by default; `docker compose --profile tracing up -d` starts it.
+
+    The keys are the ones docker-compose.yml creates for the local project; a test keeps them in step.
+    """
+
+    enabled: bool = False
+    url: str = "http://localhost:3000"
+    public_key: str = "pk-lf-local"
+    secret_key: SecretStr = SecretStr("sk-lf-local")
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="KA_",
@@ -150,6 +162,7 @@ class Settings(BaseSettings):
     wiki: WikiSettings = Field(default_factory=WikiSettings)
     services: ServicesSettings = Field(default_factory=ServicesSettings)
     eval: EvalSettings = Field(default_factory=EvalSettings)
+    tracing: TracingSettings = Field(default_factory=TracingSettings)
 
     @classmethod
     def settings_customise_sources(
