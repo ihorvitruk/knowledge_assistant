@@ -4,20 +4,20 @@ For a new session: read this file after `CLAUDE.md`. It holds what a session nee
 lessons or the ADRs: the state, the way of working, how to set up a machine, and what earlier steps found that later
 steps must use. Keep it current: at the end of every step, update the status and the findings (see "At the end of a step").
 
-Last updated: 2026-11-24, after step 10 (not yet committed when this was written; the commit is `Step 10: ...`).
+Last updated: 2026-12-14, after step 11 (not yet committed when this was written; the commit is `Step 11: ...`).
 
 ## Where we are
 
-- Steps 0 to 10 and 5.1 are done. **The next step is 11: "Answer with sources"** (plan table in
-  `docs/plan/README.md`; stories 3.1 to 3.5; ADR 0007). The answer path is steps 0 to 11; after step 11 the assistant answers and the evals start.
-- 458 tests pass (`uv run pytest -q`, from the project root).
+- Steps 0 to 11 and 5.1 are done. **The next step is 12: "Evals: the lesson and the set"** (plan table in `docs/plan/README.md`; stories 6.1, 6.6).
+  The answer path (steps 0 to 11) works: the first prototype exists and the evals start. Step 12 is eval design: it runs on Opus (see `CLAUDE.md`).
+- 484 tests pass (`uv run pytest -q`, from the project root).
 - What works now, as commands (`uv run knowledge_assistant <command>`): `config`, `check`, `catalog [--fill]`, `books --dry-run`,
   `passages`, `embed`, `index`, `search "..."` (books and Wikipedia ranked together by the reranker), `search books "..."`, `zims`, `keywords "..."`, `search wiki "..."`,
-  `ask --no-search "..."`. There is no answer with sources yet: that is step 11.
+  `ask "..."` (the answer with `[n]` citations and the sources under it; `--top N`, `--full`, `--thinking LEVEL`), `ask --no-search "..."` (the model alone).
 - Lessons for each step are in `docs/lessons/` (`NN-name.md` in English, `NN-name.uk.md` in Ukrainian). The latest are the best
-  description of how the code works: 06 (index), 07 (hybrid book search), 08 (Wikipedia search), 09 (keywords), 10 (the reranker and the combined search).
+  description of how the code works: 06 (index), 07 (hybrid book search), 08 (Wikipedia search), 09 (keywords), 10 (the reranker and the combined search), 11 (the answer: prompt, citations, sources).
 - The plan, the product, the architecture and the brief are also Claude Docs (links in `CLAUDE.md`). Every step's status is `done` in
-  both the repository plan and the Claude Docs plan up to step 10 (the Claude Docs row of step 10 is set in the same session as the commit).
+  both the repository plan and the Claude Docs plan up to step 11.
 
 ## Starting a step in a fresh session (the default)
 
@@ -80,13 +80,14 @@ Ihor has a second laptop with 16 GB; the 18 GB answer model does not fit there, 
 `src/knowledge_assistant/`: `config.py` (typed settings; env `KA_SECTION__NAME` over `config.toml` over defaults), `cli.py` (argparse, one function per command), `llm.py` (Ollama
 through the OpenAI client; `stream_chat`, `chat_json`), `checks.py` (the three service checks), `books/` (readers for PDF, EPUB, DOCX, TXT; the catalog and the
 automatic titles), `passages/` (sentence splitter, token counter, chunker), `embeddings/` (our own XLM-RoBERTa bge-m3 on the GPU: dense and sparse vectors), `index/` (Qdrant client over plain HTTP,
-the sync of the index by a key per book), `search/` (hybrid search of the books; `combined.py` joins the two sources and the reranker), `rerank/` (our own bge-reranker-v2-m3 on the GPU), `wiki/` (Kiwix client, articles into passages, Wikipedia search), `keywords.py` (question into English keywords).
+the sync of the index by a key per book), `search/` (hybrid search of the books; `combined.py` joins the two sources and the reranker), `rerank/` (our own bge-reranker-v2-m3 on the GPU), `answer/` (the prompt, the citation check, the sources: step 11), `wiki/` (Kiwix client, articles into passages, Wikipedia search), `keywords.py` (question into English keywords).
 Each package has a `report.py` with the lines its command prints. Settings sections: `library`, `ollama`, `services`, `passages`, `models` (also the reranker), `index`, `search`, `wiki`.
 
 Data flow today: books are read, cut into passages, embedded (dense 1,024 numbers + sparse word weights) and stored in Qdrant (collection `books`, one point per passage, payload with
 the citation details). A question is embedded and searched by meaning and by words in one Qdrant query, fused by rank (RRF). For Wikipedia: the question is turned
 into English keywords by the model, Kiwix's full-text search of each ZIM gives the top 3 articles, they are cut into passages (copies across ZIM files removed, at most 20 per article and 150 in all), embedded at question time and the best 30 kept by meaning.
 Then `search/combined.py` takes the books' 30 and Wikipedia's 30, removes identical text, scores all of them with the reranker, and returns the top 8 without passages that repeat the end of a better one.
+`ask` (`cli.py`, `_search_everything` is shared with `search`) numbers those 8 as sources, builds two messages (`answer/prompt.py`: the unchanging rules as the system message; then the tagged passages and the question last), streams the answer, finds the `[n]` marks (`answer/citations.py`) and prints only the cited sources (`answer/report.py`).
 
 Tests: `tests/conftest.py` has fakes that the tests use instead of real services (`fake_ollama`, `fake_qdrant` with the query API, `fake_kiwix`); `tests/builders.py` builds small books and a tiny random bge-m3 so no model is
 downloaded. Run `uv run pytest` from the project root (not from `tests/`).
@@ -113,6 +114,17 @@ downloaded. Run `uv run pytest` from the project root (not from `tests/`).
 8. **Evals (steps 12 and 13):** eval questions may be in any language. The set needs questions in several languages, exact names and numbers, and questions with no answer in the library. Measure hit@k of the search, the keywords, and later the answers.
 9. **Startup cost:** commands that load PyTorch take about 6.5 s to start; the API of step 17 should keep the model loaded. `--version` and the commands without a model do not import PyTorch (a test guards it).
 10. The warning `Redirects are currently not supported in MacOs` from PyTorch is harmless.
+11. **Step 11 did this** (lesson 11): (a) prefill is 60 to 70 tokens/s, so `ask` takes 85 to 120 s (a prompt of 2,600 to 5,100 tokens waits 37 to 67 s for the first word; the search is 4 to 9 s warm, 19 s with a cold model); writing is 11 to 17 tokens/s; `qwen3.8:27b` thinks about 25 s with its default level, `--thinking none` removes that; `--top 4` shortens the prompt;
+    (b) the prompt cache reuses only the rules (about 370 tokens) and only if no other prompt came in between, and the keywords call does come in between, so it saved nothing in 3 of 5 runs; (c) a citation mark proves a passage was named, not that it supports the claim: faithfulness is for the evals;
+    (d) the refusal is the model's; the code only sees "no valid mark" and prints what was searched; there is still no minimum rerank score; (e) three planted instructions were ignored, but the model sometimes still puts a mark on its sentence about the ignored passage, so the eval set needs more planted passages;
+    (f) some Stack Exchange articles have a section like "12 Answers12" (from how the page is cut in step 8); (g) the answer language follows the question, but the Ukrainian and German answers had small wording errors, so the evals should check languages other than English; (h) the sources list shows the start of a passage; `--full` shows all of it.
+12. **Machine state seen on 2026-12-14:** Ollama was not running (start `ollama serve`), and Postgres could not start because another process held port 5432 (not needed until the chat history step; do not stop the other process without asking Ihor).
+
+## Standing permissions from Ihor
+
+- **Busy port.** If a service (Docker, Postgres, Qdrant, Kiwix, Ollama) does not start because its port is taken by another process, find the process (`lsof -nP -iTCP:<port> -sTCP:LISTEN`)
+  and kill it, then start the service. If the tool asks Ihor for approval, he will confirm. Stop only the process that holds the port. Postgres on 5432 was blocked this way in step 11.
+- Services are normally started with `colima start`, `docker compose up -d`; Ollama runs natively (`ollama serve` if it is not running).
 
 ## Open items and ideas (not decided, not scheduled)
 

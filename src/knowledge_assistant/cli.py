@@ -38,7 +38,9 @@ from knowledge_assistant.wiki import Kiwix, KiwixError, search_wiki
 from knowledge_assistant.wiki import report as wiki_report
 from knowledge_assistant.search import report as search_report
 from knowledge_assistant.search import combined_report
-from knowledge_assistant.search import SearchFailed, search_all, search_books
+from knowledge_assistant.search import Combined, SearchFailed, search_all, search_books
+from knowledge_assistant.answer import build_messages, check_citations, sources_from
+from knowledge_assistant.answer import report as answer_report
 from knowledge_assistant.index.qdrant import MODES
 from knowledge_assistant.llm import LLMError, chat_json, format_stats, loaded_model_info, stream_chat
 
@@ -136,13 +138,19 @@ def build_parser() -> argparse.ArgumentParser:
         "--top", type=int, metavar="N", default=8, help="how many passages to print (the best of up to 30 kept)"
     )
     search_wiki_parser.add_argument("--full", action="store_true", help="print the whole passage, not the start")
-    ask = commands.add_parser("ask", help="ask the model a question")
-    ask.add_argument("question")
+    ask = commands.add_parser(
+        "ask", help="answer a question from the books and Wikipedia, with sources (or from the model alone)"
+    )
+    ask.add_argument("question", help="the question, in any language")
     ask.add_argument(
         "--no-search",
         action="store_true",
         help="answer from the model alone, without searching the books or Wikipedia",
     )
+    ask.add_argument(
+        "--top", type=int, metavar="N", help="how many passages go to the model (the setting [search] top if left out)"
+    )
+    ask.add_argument("--full", action="store_true", help="print the whole cited passages under the answer, not the start")
     ask.add_argument(
         "--thinking",
         metavar="LEVEL",
@@ -607,19 +615,14 @@ def find_in_wiki(question: str, keywords: str | None, top: int, full: bool) -> i
     return EXIT_OK
 
 
-def find_in_all(question: str, top: int | None, keywords: str | None, full: bool) -> int:
-    """Search the books and Wikipedia, and rank everything with the reranker (ADR 0005)."""
-    settings = read_settings()
-    if settings is None:
-        return EXIT_USAGE
-    if not question.strip():
-        print("knowledge_assistant: the question is empty", file=sys.stderr)
-        return EXIT_USAGE
+def _search_everything(
+    settings: Settings, question: str, top: int, keywords: str | None
+) -> tuple[Combined, float] | None:
+    """Search the books and Wikipedia and rank everything with the reranker (ADR 0005).
+
+    Returns the result and the seconds it took to load the models, or None after printing why it failed.
+    """
     config = settings.search
-    top = config.top if top is None else top
-    if top < 1:
-        print("knowledge_assistant: --top must be at least 1", file=sys.stderr)
-        return EXIT_USAGE
 
     from knowledge_assistant.embeddings import Embedder, EmbedderMissing
     from knowledge_assistant.rerank import Reranker, RerankerMissing
@@ -642,7 +645,7 @@ def find_in_all(question: str, top: int | None, keywords: str | None, full: bool
         )
     except (TokenizerMissing, EmbedderMissing, RerankerMissing) as error:
         print(f"knowledge_assistant: {error}", file=sys.stderr)
-        return EXIT_FAILED
+        return None
     model_seconds = time.perf_counter() - loading
 
     qdrant = Qdrant(settings.services.qdrant_url, settings.index.collection)
@@ -673,7 +676,26 @@ def find_in_all(question: str, top: int | None, keywords: str | None, full: bool
         )
     except SearchFailed as error:
         print(f"knowledge_assistant: {error}", file=sys.stderr)
+        return None
+    return found, model_seconds
+
+
+def find_in_all(question: str, top: int | None, keywords: str | None, full: bool) -> int:
+    settings = read_settings()
+    if settings is None:
+        return EXIT_USAGE
+    if not question.strip():
+        print("knowledge_assistant: the question is empty", file=sys.stderr)
+        return EXIT_USAGE
+    top = settings.search.top if top is None else top
+    if top < 1:
+        print("knowledge_assistant: --top must be at least 1", file=sys.stderr)
+        return EXIT_USAGE
+
+    searched = _search_everything(settings, question, top, keywords)
+    if searched is None:
         return EXIT_FAILED
+    found, model_seconds = searched
 
     for line in combined_report.header(question.strip(), found, settings.models.reranker, top):
         print(line)
@@ -838,17 +860,8 @@ def _benchmark(settings: Settings, embedder: "Embedder", count: int) -> int:
     return EXIT_OK
 
 
-def ask_model(question: str, no_search: bool, thinking: str | None) -> int:
-    settings = read_settings()
-    if settings is None:
-        return EXIT_USAGE
-    if not no_search:
-        print(
-            "knowledge_assistant: search is built in steps 3 to 10; for now use --no-search",
-            file=sys.stderr,
-        )
-        return EXIT_USAGE
-
+def _stream_to_stdout(settings: Settings, messages: list[dict], thinking: str | None):
+    """Stream the model's answer to stdout. Returns the generation, or None after printing the error."""
     started_answer = False
 
     def show(piece: str) -> None:
@@ -857,23 +870,72 @@ def ask_model(question: str, no_search: bool, thinking: str | None) -> int:
         print(piece, end="", flush=True)
 
     try:
-        generation = stream_chat(
-            settings,
-            [{"role": "user", "content": question}],
-            thinking=thinking,
-            on_text=show,
-        )
+        return stream_chat(settings, messages, thinking=thinking, on_text=show)
     except LLMError as error:
         if started_answer:
             print()
         print(f"knowledge_assistant: {error}", file=sys.stderr)
-        return EXIT_FAILED
+        return None
 
-    print()
+
+def _print_numbers(settings: Settings, generation) -> None:
     # The answer goes to stdout and the numbers to stderr, so the answer can be piped.
     print(file=sys.stderr)
     for line in format_stats(settings.ollama.answer_model, generation, loaded_model_info(settings)):
         print(line, file=sys.stderr)
+
+
+def ask_model(question: str, no_search: bool, thinking: str | None, top: int | None = None, full: bool = False) -> int:
+    settings = read_settings()
+    if settings is None:
+        return EXIT_USAGE
+
+    if no_search:
+        generation = _stream_to_stdout(settings, [{"role": "user", "content": question}], thinking)
+        if generation is None:
+            return EXIT_FAILED
+        print()
+        _print_numbers(settings, generation)
+        return EXIT_OK
+
+    if not question.strip():
+        print("knowledge_assistant: the question is empty", file=sys.stderr)
+        return EXIT_USAGE
+    top = settings.search.top if top is None else top
+    if top < 1:
+        print("knowledge_assistant: --top must be at least 1", file=sys.stderr)
+        return EXIT_USAGE
+
+    searched = _search_everything(settings, question, top, None)
+    if searched is None:
+        return EXIT_FAILED
+    found, model_seconds = searched
+    sources = sources_from(found.results)
+    print(
+        f"search: {len(sources)} passages from the books and Wikipedia in {found.seconds['total']:.1f} s "
+        f"(models loaded in {model_seconds:.1f} s); keywords for Wikipedia: {found.keywords}",
+        file=sys.stderr,
+    )
+    for note in found.notes:
+        print(f"note: {note}", file=sys.stderr)
+
+    generation = _stream_to_stdout(settings, build_messages(question, sources), thinking)
+    if generation is None:
+        return EXIT_FAILED
+    print()
+
+    checked = check_citations(generation.text, len(sources))
+    if checked.cited:
+        print("\nSources:")
+        for line in answer_report.sources_lines(sources, checked.cited, full):
+            print(line)
+    else:
+        print()
+        for line in answer_report.searched_lines(found, len(sources)):
+            print(line)
+    for number in checked.unknown:
+        print(f"knowledge_assistant: the answer cites [{number}], a passage that was not given", file=sys.stderr)
+    _print_numbers(settings, generation)
     return EXIT_OK
 
 
@@ -913,7 +975,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "embed":
         return embed_texts(args.texts, args.bench)
     if args.command == "ask":
-        return ask_model(args.question, args.no_search, args.thinking)
+        return ask_model(args.question, args.no_search, args.thinking, args.top, args.full)
 
     parser.print_help(sys.stderr)
     return EXIT_USAGE
