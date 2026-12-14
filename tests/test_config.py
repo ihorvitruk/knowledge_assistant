@@ -122,3 +122,7 @@ def test_the_port_of_the_api_comes_from_the_environment(monkeypatch):
     monkeypatch.setenv("KA_API__PORT", "8123")
 
     assert load_settings().api.port == 8123
+
+
+def test_the_built_ui_is_looked_for_in_ui_dist_by_default():
+    assert str(load_settings().api.ui_dir) == "ui/dist"

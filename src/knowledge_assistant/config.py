@@ -164,6 +164,7 @@ class ApiSettings(Section):
 
     host: str = "127.0.0.1"
     port: int = Field(8000, ge=1, le=65535)
+    ui_dir: Path = Path("ui/dist")  # the built chat UI (step 18: `npm run build` in ui/); not in Git
 
     @model_validator(mode="after")
     def host_is_this_laptop(self) -> "ApiSettings":

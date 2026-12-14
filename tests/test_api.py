@@ -490,3 +490,44 @@ def test_serve_says_what_to_do_when_the_port_is_taken(capsys, monkeypatch):
         assert serve(load_settings(), lambda settings: pytest.fail("the models must not load")) == 1
 
     assert "already in use" in capsys.readouterr().err
+
+
+# --- the chat UI (step 18) --------------------------------------------------------
+
+
+def with_ui(api, tmp_path, monkeypatch, built: bool):
+    """The same app, with `[api] ui_dir` pointing at a folder that holds a built UI (or at an empty one)."""
+    ui = tmp_path / "dist"
+    if built:
+        (ui / "assets").mkdir(parents=True)
+        (ui / "index.html").write_text("<!doctype html><title>Knowledge Assistant</title><div id=root></div>")
+        (ui / "assets" / "app.js").write_text("console.log('ui')")
+    monkeypatch.setenv("KA_API__UI_DIR", str(ui))
+    client, searches, _, store = api
+    return TestClient(create_app(load_settings(), searches, store))
+
+
+def test_the_built_ui_is_served_at_the_root(api, tmp_path, monkeypatch):
+    client = with_ui(api, tmp_path, monkeypatch, built=True)
+    reply = client.get("/")
+    assert reply.status_code == 200 and "text/html" in reply.headers["content-type"]
+    assert "<div id=root>" in reply.text
+
+
+def test_the_files_of_the_ui_are_served_under_assets(api, tmp_path, monkeypatch):
+    client = with_ui(api, tmp_path, monkeypatch, built=True)
+    assert client.get("/assets/app.js").text == "console.log('ui')"
+
+
+def test_an_unbuilt_ui_gives_a_page_that_says_how_to_build_it(api, tmp_path, monkeypatch):
+    client = with_ui(api, tmp_path, monkeypatch, built=False)
+    reply = client.get("/")
+    assert reply.status_code == 200 and "npm run build" in reply.text
+    assert client.get("/api/health").status_code == 200  # the API works without the UI
+
+
+def test_the_api_routes_win_over_the_ui(api, tmp_path, monkeypatch):
+    client = with_ui(api, tmp_path, monkeypatch, built=True)
+    assert client.get("/api/models").json()["models"] == ["flint:40b", "ornith:35b"]
+    assert client.get("/api/chats/999").status_code == 404
+    assert client.get("/docs").status_code == 200

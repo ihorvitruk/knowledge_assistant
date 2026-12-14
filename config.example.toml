@@ -100,3 +100,4 @@ title_characters = 60          # a chat is named after its first question, cut t
 # must be this laptop: 127.0.0.1, localhost or ::1. Anything else is an error at start.
 host = "127.0.0.1"
 port = 8000
+ui_dir = "ui/dist"  # the built chat UI (plan step 18): `npm run build` in ui/ makes it; `serve` shows it at /

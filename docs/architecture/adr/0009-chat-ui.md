@@ -40,3 +40,17 @@ A, React + TypeScript + assistant-ui, without the Vercel AI SDK in V1.
   and noted in this ADR.
 - Node.js is needed to build the UI; the README says which version.
 - The UI talks only to our API, never to Ollama or the other services directly.
+
+## Update, step 18
+
+- **The runtime is assistant-ui's external-store runtime, not the local runtime with a remote thread list adapter.** Reading
+  the library (version 0.15) showed that the local runtime keeps the messages in the browser while ours are owned by the server,
+  and that the remote thread list creates an empty thread before the first message while our server creates a chat only
+  with its first question. With `useExternalStoreRuntime` the UI owns the state (one hook, `ui/src/useChatApp.ts`), the library draws
+  the thread, composer, Stop and the chat list. The rest of the decision stands: React + TypeScript + Vite, no Vercel AI SDK,
+  the UI talks only to our API; in V1.1 a stream replaces the single call in the hook.
+- **How sources and details ride along with a message** (the open question of the architecture document): in the message's
+  `metadata.custom.answer` (the server's `answer` object); a message component reads it with `useAuiState`. Step 19 draws it.
+- **Build and serving:** the source is `ui/`; `ui/dist/` and `ui/node_modules/` are not in Git; `serve` shows `[api] ui_dir`
+  (`ui/dist`) at `/` and `/assets`, after the API routes; `npm run dev` (Vite on 5173) proxies `/api` to the API.
+- **Node.js** 26.7 was used (any current LTS or newer should build it; not tested on others). Styling is one CSS file, no CSS library.

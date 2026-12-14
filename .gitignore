@@ -27,3 +27,7 @@ library/catalog.auto.json
 
 # Eval runs: large, one folder per run; the accepted baseline is in evals/baseline/
 evals/runs/
+
+# Chat UI (step 18): Node packages and the build
+ui/node_modules/
+ui/dist/

@@ -14,6 +14,8 @@ from collections.abc import Callable
 
 import psycopg
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
 
 from knowledge_assistant import tracing
 from knowledge_assistant.answer import ask as answer_steps
@@ -89,7 +91,31 @@ def create_app(settings: Settings, search: Search, store: ChatStore, busy_grace_
         checks = [*run_checks(settings), _check_ollama(settings)]
         return schemas.HealthOut(ok=all(c.ok for c in checks), checks=[schemas.CheckOut(**vars(c)) for c in checks])
 
+    _serve_the_ui(app, settings.api.ui_dir)  # last: the API routes above are matched first
     return app
+
+
+UI_NOT_BUILT = (
+    "<!doctype html><title>Knowledge Assistant</title><body style='font-family:sans-serif;max-width:40em;margin:3em auto'>"
+    "<h1>The chat UI is not built yet</h1><p>The API works (see <a href='/docs'>/docs</a>). To build the chat:</p>"
+    "<pre>cd ui\nnpm install\nnpm run build</pre><p>then reload this page.</p></body>"
+)
+
+
+def _serve_the_ui(app: FastAPI, ui_dir) -> None:
+    """The built chat UI at `/` (ADR 0009): `index.html`, and the files Vite made under `/assets`.
+
+    Without a build, `/` says how to make one. `index.html` is read when it is asked for; the `/assets` folder exists
+    only after a build, so restart `serve` after the first build.
+    """
+    assets = ui_dir / "assets"
+    if assets.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets), name="ui-assets")
+
+    @app.get("/", include_in_schema=False)
+    def index():
+        page = ui_dir / "index.html"
+        return FileResponse(page) if page.is_file() else HTMLResponse(UI_NOT_BUILT)
 
 
 def _check_ollama(settings: Settings) -> CheckResult:

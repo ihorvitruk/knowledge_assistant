@@ -57,5 +57,5 @@ written back into its ADR.
 | Which Ollama engine, llama.cpp or MLX, is faster on our long prompts? | the model comparison | 0002, 0003 |
 | Which model is the smallest that passes the gate? | the model comparison | 0003 |
 | Do all 13 ZIM files carry a full-text index? | the first Kiwix step | 0006 |
-| How do sources and details ride along with a message in assistant-ui? | the first UI step | 0009 |
+| How do sources and details ride along with a message in assistant-ui? | the first UI step | 0009 (answered in step 18: in the message's `metadata.custom`) |
 | Are the starting numbers right: 400-token passages, 30 + 30 candidates, top 8, 3 articles per ZIM? | the first search eval | 0004, 0005, 0006 |
