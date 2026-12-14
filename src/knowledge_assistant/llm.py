@@ -129,11 +129,11 @@ def stream_chat(
     )
 
 
-def _client(settings: Settings) -> openai.OpenAI:
+def _client(settings: Settings, base_url: str | None = None, api_key: str | None = None) -> openai.OpenAI:
     ollama = settings.ollama
     return openai.OpenAI(
-        base_url=ollama.base_url,
-        api_key="ollama",  # the client needs a key; Ollama ignores it
+        base_url=base_url or ollama.base_url,
+        api_key=api_key or "ollama",  # the client needs a key; Ollama ignores it
         timeout=ollama.timeout_seconds,
         max_retries=0,  # a retry would hide a problem and distort the timings
     )
@@ -175,20 +175,29 @@ def parse_json_object(text: str) -> dict | None:
 
 
 def chat_json(
-    settings: Settings, system: str, user: str, *, thinking: str | None = "none", attempts: int = 2
+    settings: Settings,
+    system: str,
+    user: str,
+    *,
+    thinking: str | None = "none",
+    attempts: int = 2,
+    model: str | None = None,
+    base_url: str | None = None,
+    api_key: str | None = None,
 ) -> dict:
     """Ask the model for one JSON object, with no thinking and no randomness.
 
     Ollama's MLX engine cannot force the shape of an answer (structured output is
     "unavailable"), so the prompt asks for JSON and the reply is parsed here; one
-    that is not JSON is asked for again.
+    that is not JSON is asked for again. `model`, `base_url` and `api_key` let the eval's judge be another model,
+    or another OpenAI-compatible server; by default it is the answer model on Ollama.
     """
-    client = _client(settings)
+    client = _client(settings, base_url, api_key)
     extra_body = {"reasoning_effort": thinking} if thinking else None
     with _translate_errors(settings):
         for _ in range(attempts):
             response = client.chat.completions.create(
-                model=settings.ollama.answer_model,
+                model=model or settings.ollama.answer_model,
                 messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
                 temperature=0,
                 extra_body=extra_body,

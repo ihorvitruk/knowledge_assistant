@@ -118,6 +118,21 @@ class OllamaSettings(Section):
     timeout_seconds: float = 600.0
 
 
+class EvalSettings(Section):
+    """The eval runner (plan step 13, epic 6): where the set and the runs are, and the judge."""
+
+    questions_dir: Path = Path("evals/questions")
+    runs_dir: Path = Path("evals/runs")  # one folder per run; not in Git
+    baseline_dir: Path = Path("evals/baseline")  # the accepted run that later runs are gated against; in Git
+    judge_cases: Path = Path("evals/judge-cases.toml")  # cases graded by hand, to check the judge
+    depth: int = Field(20, gt=0)  # passages the search is measured on; the model still reads `search.top`
+    judge_backend: Literal["openai", "claude-cli"] = "claude-cli"  # an OpenAI-compatible server, or `claude -p`
+    judge_model: str = "sonnet"  # the model that grades the answers (for claude-cli: sonnet, opus, or a full name)
+    judge_base_url: str | None = None  # backend "openai": the server; None is Ollama's `base_url`
+    judge_api_key_env: str | None = None  # the environment variable that holds the judge server's key, if it needs one
+    judge_thinking: str | None = "none"  # the judge's reasoning level; None leaves the model's default
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="KA_",
@@ -134,6 +149,7 @@ class Settings(BaseSettings):
     search: SearchSettings = Field(default_factory=SearchSettings)
     wiki: WikiSettings = Field(default_factory=WikiSettings)
     services: ServicesSettings = Field(default_factory=ServicesSettings)
+    eval: EvalSettings = Field(default_factory=EvalSettings)
 
     @classmethod
     def settings_customise_sources(

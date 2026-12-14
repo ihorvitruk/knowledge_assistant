@@ -157,7 +157,30 @@ def build_parser() -> argparse.ArgumentParser:
         help="how much the model thinks before it answers: none, low, medium, ... "
         "(the model's own default if left out)",
     )
+    _eval_parser(commands)
     return parser
+
+
+def _eval_parser(commands) -> None:
+    evaluation = commands.add_parser("eval", help="run the reference set and score the search and the answers (step 13)")
+    actions = evaluation.add_subparsers(dest="action", metavar="action", required=True)
+    run = actions.add_parser("run", help="answer, grade and score the set; a stopped run goes on where it stopped")
+    run.add_argument("--name", help="the run folder under evals/runs (a new one with the date and time if left out)")
+    run.add_argument("--only", metavar="IDS", help="only these questions, by id: q01,q05")
+    run.add_argument("--no-search", action="store_true", help="the model alone, without the books and Wikipedia")
+    run.add_argument("--no-judge", action="store_true", help="only answer; grade later with `eval judge`")
+    run.add_argument("--thinking", metavar="LEVEL", help="the answer model's thinking level (its default if left out)")
+    run.add_argument("--top", type=int, metavar="N", help="passages given to the model (the setting [search] top)")
+    judge = actions.add_parser("judge", help="grade the answers of a run that are not graded yet, and score it")
+    judge.add_argument("run", help="a run name, a folder, or 'baseline'")
+    report = actions.add_parser("report", help="score a run again from its saved answers and grades")
+    report.add_argument("run", help="a run name, a folder, or 'baseline'")
+    compare = actions.add_parser("compare", help="compare two runs per metric and per question")
+    compare.add_argument("first", help="a run name, a folder, or 'baseline'")
+    compare.add_argument("second", help="a run name, a folder, or 'baseline'")
+    accept = actions.add_parser("accept", help="make a run the new baseline (evals/baseline/)")
+    accept.add_argument("run", help="a run name or a folder")
+    actions.add_parser("judge-check", help="grade the hand-graded cases and show how often the judge agrees")
 
 
 def flatten(model: BaseModel, prefix: str = "") -> Iterator[tuple[str, object]]:
@@ -615,12 +638,11 @@ def find_in_wiki(question: str, keywords: str | None, top: int, full: bool) -> i
     return EXIT_OK
 
 
-def _search_everything(
-    settings: Settings, question: str, top: int, keywords: str | None
-) -> tuple[Combined, float] | None:
-    """Search the books and Wikipedia and rank everything with the reranker (ADR 0005).
+def _load_search(settings: Settings):
+    """Load the models and open the services once. Returns (search, seconds to load) or None after printing why it failed.
 
-    Returns the result and the seconds it took to load the models, or None after printing why it failed.
+    `search(question, top, keywords)` is the search of books and Wikipedia ranked by the reranker (ADR 0005);
+    it raises `SearchFailed` when neither source can be searched. The eval loads once and asks many times.
     """
     config = settings.search
 
@@ -651,22 +673,22 @@ def _search_everything(
     qdrant = Qdrant(settings.services.qdrant_url, settings.index.collection)
     kiwix = Kiwix(settings.services.kiwix_url)
 
-    def find_books():
-        return search_books(
-            qdrant,
-            embedder.embed,
-            question,
-            mode="hybrid",
-            top=config.candidates,
-            candidates=config.candidates,
-            rrf_k=config.rrf_k,
-        )
+    def search(question: str, top: int, keywords: str | None = None) -> Combined:
+        def find_books():
+            return search_books(
+                qdrant,
+                embedder.embed,
+                question,
+                mode="hybrid",
+                top=config.candidates,
+                candidates=config.candidates,
+                rrf_k=config.rrf_k,
+            )
 
-    def find_wiki(words: str):
-        return search_wiki(kiwix, kiwix.zims(), question, words, embedder.embed, count_tokens, settings)
+        def find_wiki(words: str):
+            return search_wiki(kiwix, kiwix.zims(), question, words, embedder.embed, count_tokens, settings)
 
-    try:
-        found = search_all(
+        return search_all(
             question,
             top=top,
             find_books=find_books,
@@ -674,10 +696,26 @@ def _search_everything(
             find_wiki=find_wiki,
             rerank=reranker.score,
         )
+
+    return search, model_seconds
+
+
+def _search_everything(
+    settings: Settings, question: str, top: int, keywords: str | None
+) -> tuple[Combined, float] | None:
+    """Search the books and Wikipedia and rank everything with the reranker (ADR 0005).
+
+    Returns the result and the seconds it took to load the models, or None after printing why it failed.
+    """
+    loaded = _load_search(settings)
+    if loaded is None:
+        return None
+    search, model_seconds = loaded
+    try:
+        return search(question, top, keywords), model_seconds
     except SearchFailed as error:
         print(f"knowledge_assistant: {error}", file=sys.stderr)
         return None
-    return found, model_seconds
 
 
 def find_in_all(question: str, top: int | None, keywords: str | None, full: bool) -> int:
@@ -976,6 +1014,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return embed_texts(args.texts, args.bench)
     if args.command == "ask":
         return ask_model(args.question, args.no_search, args.thinking, args.top, args.full)
+    if args.command == "eval":
+        from knowledge_assistant.evals.command import run_eval_command
+
+        return run_eval_command(args, _load_search)
 
     parser.print_help(sys.stderr)
     return EXIT_USAGE

@@ -23,3 +23,6 @@ library/catalog.toml
 
 # Titles the program found out by itself: a cache that is built again when missing
 library/catalog.auto.json
+
+# Eval runs: large, one folder per run; the accepted baseline is in evals/baseline/
+evals/runs/

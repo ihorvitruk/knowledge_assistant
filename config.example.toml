@@ -64,3 +64,16 @@ rrf_k = 60       # the constant of the rank fusion; a larger one favours the low
 articles_per_zim = 3  # the top articles of each ZIM that are fetched and cut into passages
 passages = 30         # the best passages that are kept, to go to the reranker
 disabled = []         # ZIM files not to search, by name with or without the date: ["zimgit-water_en"]
+
+[eval]
+# The eval runner (plan step 13): `knowledge_assistant eval`.
+questions_dir = "evals/questions"
+runs_dir = "evals/runs"           # one folder per run; not in Git
+baseline_dir = "evals/baseline"   # the accepted run that later runs are gated against
+judge_cases = "evals/judge-cases.toml"
+depth = 20                        # passages the search is measured on; the model still reads search.top
+judge_backend = "claude-cli"      # "claude-cli": `claude -p` on your Claude subscription; "openai": an OpenAI-compatible server (Ollama by default)
+judge_model = "sonnet"            # for claude-cli: sonnet, opus or a full name; for openai: the model name, e.g. "qwen3.6:35b-a3b"
+# judge_base_url = "https://..."  # another OpenAI-compatible server for the judge (default: Ollama)
+# judge_api_key_env = "JUDGE_API_KEY"  # the environment variable that holds that server's key
+judge_thinking = "none"

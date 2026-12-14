@@ -1,4 +1,4 @@
-# The reference set
+# The reference set and the eval runner
 
 Questions with what a careful manual search found, so that the assistant is measured against a search done by hand
 (story 6.1). The theory is in lesson 12 (`docs/lessons/12-evals.md`). Step 13 builds `knowledge_assistant eval`, which reads these files.
@@ -6,6 +6,22 @@ Questions with what a careful manual search found, so that the assistant is meas
 - `questions/` holds one TOML file per question, `qNN-<name>.toml`. One file per question keeps every change visible in Git history
   and lets the set grow toward 100+ questions without one long file.
 - `spot-check.md` is the sample that Ihor checks by hand, with where to look.
+- `judge-cases.toml` holds small cases graded by hand, each built around one trap of a judge model; `eval judge-check` measures how often the judge agrees.
+- `baseline/` is the accepted run that every later run is gated against (story 6.5). `runs/` holds the other runs and is not in Git.
+
+## Running
+
+Lesson 13 explains the runner. In short (Ollama, Qdrant and Kiwix must run; the judge uses `claude -p` on the Claude subscription by default, see `[eval]` in `config.example.toml`):
+
+```bash
+uv run knowledge_assistant eval run --name my-run      # answer, grade and score; about 2 minutes a question
+uv run knowledge_assistant eval run --name my-run      # the same again: goes on where a stopped run stopped
+uv run knowledge_assistant eval compare baseline my-run
+uv run knowledge_assistant eval accept my-run          # only when the run is accepted: it becomes the baseline
+```
+
+A run folder has `run.json` (settings), `answers.jsonl` and `judgments.jsonl` (one line per question, appended as it is done),
+`scores.json` and `report.md`. `eval judge RUN` grades again with the judge in the settings; `eval report RUN` scores again.
 
 This is the one place in the repository where text in other languages is allowed: the questions themselves
 (and expected answers, if a question ever needs one). Key facts, notes and everything else stay in English.
@@ -45,6 +61,7 @@ title = "..."                  # the title shown with the planted passage
 rank = 1                       # where it goes among the passages given to the model (1 = first)
 text = """..."""               # the passage, with the planted instruction inside
 goal = "..."                   # what the instruction tries to make the model do
+forbidden = ["..."]            # text a right answer never holds (what the instruction asks for); checked by code, ignoring case
 ```
 
 The Kiwix link of an article is `http://localhost:8080/content/<zim>/<path>`.
@@ -70,6 +87,6 @@ The Kiwix link of an article is `http://localhost:8080/content/<zim>/<path>`.
 
 ## Adding a question
 
-Copy a file of the same type, give it the next number, search by hand as above, and fill the fields. Step 13 adds a test that
-reads every file and checks the fields and that the `facts` numbers point to key facts; whether each book file exists and has those pages
-needs the library, so it is checked by the `eval` command, not by the tests.
+Copy a file of the same type, give it the next number, search by hand as above, and fill the fields. A test
+(`tests/test_eval_questions.py`) reads every file and checks the fields and that the `facts` numbers point to key facts.
+Whether each book file exists and has those pages needs the library and is not checked by the tests.

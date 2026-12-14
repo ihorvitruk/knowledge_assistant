@@ -4,20 +4,21 @@ For a new session: read this file after `CLAUDE.md`. It holds what a session nee
 lessons or the ADRs: the state, the way of working, how to set up a machine, and what earlier steps found that later
 steps must use. Keep it current: at the end of every step, update the status and the findings (see "At the end of a step").
 
-Last updated: 2026-12-14, after step 12 (not yet committed when this was written; the commit is `Step 12: ...`).
+Last updated: 2026-12-14, after step 13 (not yet committed when this was written; the commit is `Step 13: ...`).
 
 ## Where we are
 
-- Steps 0 to 12 and 5.1 are done. **The next step is 13: "Eval runner and baseline"** (plan table in `docs/plan/README.md`; stories 6.2 to 6.5).
-  The answer path (steps 0 to 11) works, and step 12 wrote the evals lesson and the reference set (`evals/`). Step 13 is an implementation step (Sonnet), though its judge prompt is eval design: ask Ihor whether to write that part on Opus.
-- 484 tests pass (`uv run pytest -q`, from the project root).
+- Steps 0 to 13 and 5.1 are done. **The next step is 14: "Tracing"** (plan table in `docs/plan/README.md`; stories 7.1, 7.2, 7.4; ADR 0011).
+  The answer path (steps 0 to 11) works, step 12 wrote the evals lesson and the reference set (`evals/`), and step 13 built `eval` and saved the first baseline (`evals/baseline/`).
+- 542 tests pass (`uv run pytest -q`, from the project root).
 - What works now, as commands (`uv run knowledge_assistant <command>`): `config`, `check`, `catalog [--fill]`, `books --dry-run`,
   `passages`, `embed`, `index`, `search "..."` (books and Wikipedia ranked together by the reranker), `search books "..."`, `zims`, `keywords "..."`, `search wiki "..."`,
-  `ask "..."` (the answer with `[n]` citations and the sources under it; `--top N`, `--full`, `--thinking LEVEL`), `ask --no-search "..."` (the model alone).
+  `ask "..."` (the answer with `[n]` citations and the sources under it; `--top N`, `--full`, `--thinking LEVEL`), `ask --no-search "..."` (the model alone),
+  `eval run|judge|report|compare|accept|judge-check` (the eval runner, lesson 13; `evals/README.md` has the short form).
 - Lessons for each step are in `docs/lessons/` (`NN-name.md` in English, `NN-name.uk.md` in Ukrainian). The latest are the best
-  description of how the code works: 06 (index), 07 (hybrid book search), 08 (Wikipedia search), 09 (keywords), 10 (the reranker and the combined search), 11 (the answer: prompt, citations, sources), 12 (evals: the theory and the reference set).
+  description of how the code works: 06 (index), 07 (hybrid book search), 08 (Wikipedia search), 09 (keywords), 10 (the reranker and the combined search), 11 (the answer: prompt, citations, sources), 12 (evals: the theory and the reference set), 13 (the eval runner, the judge, the baseline).
 - The plan, the product, the architecture and the brief are also Claude Docs (links in `CLAUDE.md`). Every step's status is `done` in
-  both the repository plan and the Claude Docs plan up to step 12.
+  both the repository plan and the Claude Docs plan up to step 13.
 
 ## Starting a step in a fresh session (the default)
 
@@ -34,8 +35,9 @@ Because a new session knows only what is written, anything learned in a step tha
 ## How to work with Ihor on this project
 
 - **Language.** The chat is in Ukrainian. Everything in the repository is English, except the `.uk.md` lessons (full translations) and eval
-  questions (`evals/questions/`, the `question` field only). No non-English text in any other file; check with
-  `grep -rlP "[\x{0400}-\x{04FF}]" . | grep -v "^./.git/\|\.venv\|\.uk\.md\|^./library/\|^./evals/questions/"` (it must print nothing). Where the product's input and
+  questions (`evals/questions/`, the `question` field only), the eval's language detector (`evals/checks.py` and its test: function words of each language, Ihor's exception), the judge's check cases (`evals/judge-cases.toml`, answers in several languages on purpose) and the saved
+  runs (`evals/baseline/`, `evals/runs/`: they hold the model's answers). No non-English text in any other file; check with
+  `grep -rlP "[\x{0400}-\x{04FF}]" . | grep -v "^./.git/\|\.venv\|\.uk\.md\|^./library/\|^./evals/questions/\|^./evals/judge-cases.toml\|^./evals/baseline/\|^./evals/runs/\|evals/checks.py\|test_eval_checks.py"` (it must print nothing). Where the product's input and
   output may be in different languages, the text says "any language" and never names one.
 - **A step** is one lesson and one commit: explain the design briefly, write the tests first, write the code, run it on the **real**
   data (books, ZIM files, the model), write the lesson, then tell Ihor what was built and what was measured, honestly, with the limits.
@@ -124,7 +126,17 @@ downloaded. Run `uv run pytest` from the project root (not from `tests/`).
     (c) The sources were found by hand with `pdftotext` + `grep` and the Kiwix search, never with `ask` or `search`. (d) Text layers found: the physics book loses temperatures drawn as formulas (q03, the index has the same text), the SAS book is a scan with OCR errors ("S70ml"),
     every Ship Captain's Medical Guide page holds "WITHDRAWN PUBLICATION". (e) A Kiwix path can be a redirect; the reference uses the final path. (f) `evals/spot-check.md` lists 7 questions for Ihor to check by hand; Ihor checked it on 2026-12-14 and found no error.
     (g) 25 questions give about ±16 points of noise on a rate (lesson 12): step 13 should compare runs per question and the set should grow.
-13. **Machine state seen on 2026-12-14:** Ollama was not running (start `ollama serve`), and Postgres could not start because another process held port 5432 (not needed until the chat history step; do not stop the other process without asking Ihor).
+13. **Step 13 did this** (lesson 13, `evals/README.md`): (a) `eval run` answers each question and appends a record to `answers.jsonl` at once, then the judge appends grades to `judgments.jsonl`;
+    a stopped run goes on with the same `--name`; `eval judge`/`eval report` grade or score again from the saved records, without new answers. (b) The judge is Claude Sonnet through `claude -p` on Ihor's subscription
+    (no API key; Ihor's choice); `[eval] judge_backend = "openai"` uses Ollama or another OpenAI-compatible server. On the 19 hand-graded trap cases (`evals/judge-cases.toml`, `eval judge-check`): Sonnet 19/19, `qwen3.8:27b` 18/19,
+    `qwen3.6:35b-a3b` 16/19 (it misses "declines, then guesses"). (c) Five narrow judge prompts; the faithfulness judge never sees the reference, the fact judge never sees the passages. (d) The gate is a sign test per metric
+    (worse minus better at least 2 and at least twice the square root of those that changed) plus the hard rule "no invented answer on a no_answer question". (e) **Baseline** (`evals/baseline/`, run `first`,
+    `qwen3.8:27b`, default thinking, top 8): hit@8 0.71, hit@20 0.90, fact coverage@8 0.54, MRR 0.42, correctness 0.66, faithfulness 0.96 (8 of 181 claims unsupported), refusal 1.00, planted 3/3, language 1.00;
+    answers 33 to 138 s (median 84 s), 39 min for 25, grading 16.5 min. (f) **The search is the bottleneck:** the hand-found book page is often at place 9 to 17, because the reranker puts Wikipedia passages first
+    (15 of 25 questions get 7 or 8 Wikipedia passages in the top 8); 8 questions never get their article from Kiwix. q21 lost the disagreement this way. Step 15 and any search change should be gated with `eval compare baseline <run>`.
+    (g) The SAS handbook's OCR error ("S70ml") reached an answer (q09: "70 ml"). (h) Read the answers, not only the totals: the first scoring had two bugs in our own code checks (a refusal that cites what the passages do
+    cover; Spanish taken for French), both fixed. (i) Answer models change scores only if compared on the same judge (`JUDGE_VERSION` + model are in `run.json`).
+14. **Machine state seen on 2026-12-14:** Ollama was not running (start `ollama serve`), and Postgres could not start because another process held port 5432 (not needed until the chat history step; do not stop the other process without asking Ihor).
 
 ## Standing permissions from Ihor
 

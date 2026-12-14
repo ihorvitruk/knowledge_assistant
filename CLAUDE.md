@@ -10,8 +10,8 @@ A learning project: every part is built from scratch and explained.
 - Architecture: https://claude.ai/artifact/8KDKAnRZXnBhovEtTH9NgP
 - Implementation plan: https://claude.ai/artifact/DxTkzY2uvtZfKagb9d2xE6
 
-Current phase: implementation. **Read `docs/handoff.md` first**: it says where the project stands (steps 0 to 12 are done;
-the next is step 13), how Ihor and Claude work together, how to set up a machine, and what earlier steps found.
+Current phase: implementation. **Read `docs/handoff.md` first**: it says where the project stands (steps 0 to 13 are done;
+the next is step 14), how Ihor and Claude work together, how to set up a machine, and what earlier steps found.
 Then start from the plan: the first step whose status is not done.
 The same plan is kept in `docs/plan/README.md`; mark each step done in both when Ihor confirms its check,
 and update `docs/handoff.md` in the same commit.
@@ -51,6 +51,9 @@ warn Ihor and ask whether to switch models before going on.
   say "any language", never name one.
   One exception: eval questions and their expected answers may be in other languages,
   because the evals must test questions asked in any language.
+  Another exception: the eval's language detector needs the commonest words and letters of the languages it detects
+  (`src/knowledge_assistant/evals/checks.py`, its test `tests/test_eval_checks.py`), and the judge's check cases
+  (`evals/judge-cases.toml`) and saved eval runs (`evals/baseline/`) hold answers in other languages.
   Another exception: every lesson also has a Ukrainian version next to it, `docs/lessons/NN-<name>.uk.md`,
   a full translation of the English one (the English file stays the source; code, commands and file names
   are not translated). Write both in the same step and keep them in step.
