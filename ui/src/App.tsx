@@ -12,8 +12,9 @@ import {
 } from "@assistant-ui/react";
 import { createContext, useContext, useEffect, useState } from "react";
 import type { AnswerInfo } from "./api";
+import { AnswerWithSources } from "./AnswerFooter";
 import { AnswerText } from "./AnswerText";
-import { answerSeconds, formatSeconds, toThreadMessages } from "./thread";
+import { formatSeconds, toThreadMessages } from "./thread";
 import { useTheme } from "./theme";
 import { useChatApp, type ChatApp } from "./useChatApp";
 
@@ -159,20 +160,10 @@ function AnswerMessage() {
     <MessagePrimitive.Root className="message answer">
       {status?.type === "running" && <Working />}
       {status?.type === "incomplete" && <TurnProblem />}
-      <MessagePrimitive.Parts components={{ Text: AnswerText }} />
-      {custom?.answer && <AnswerFooter answer={custom.answer} />}
+      <AnswerWithSources answer={custom?.answer}>
+        <MessagePrimitive.Parts components={{ Text: AnswerText }} />
+      </AnswerWithSources>
     </MessagePrimitive.Root>
-  );
-}
-
-/** Under each answer. Today: the model that wrote it. Step 19 adds the sources and the details panel here, step 20 the rating. */
-function AnswerFooter({ answer }: { answer: AnswerInfo }) {
-  const seconds = answerSeconds(answer.details);
-  return (
-    <div className="answer-footer">
-      Answered by {answer.model}
-      {seconds !== null && ` in ${formatSeconds(seconds)}`}
-    </div>
   );
 }
 

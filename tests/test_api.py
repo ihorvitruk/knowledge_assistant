@@ -531,3 +531,64 @@ def test_the_api_routes_win_over_the_ui(api, tmp_path, monkeypatch):
     assert client.get("/api/models").json()["models"] == ["flint:40b", "ornith:35b"]
     assert client.get("/api/chats/999").status_code == 404
     assert client.get("/docs").status_code == 200
+
+
+# --- the link to the trace (step 19, story 7.3) -----------------------------------
+
+
+def test_an_answer_made_without_tracing_has_no_trace_link(api):
+    client, _, _, _ = api
+
+    answer = client.post("/api/chat", json={"question": "Q?"}).json()["answer"]["answer"]
+
+    assert answer["trace_id"] is None and answer["trace_url"] is None
+
+
+def test_an_answer_made_with_tracing_links_to_its_trace_in_the_reply_and_in_the_saved_chat(api):
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    from knowledge_assistant import tracing
+
+    _, searches, _, store = api
+    memory = InMemorySpanExporter()
+    tracing.start(processor=SimpleSpanProcessor(memory))
+    try:
+        traced = TestClient(create_app(load_settings(), searches, store))
+        reply = traced.post("/api/chat", json={"question": "Q?"}).json()
+    finally:
+        tracing.stop()
+
+    trace_id = {s.name: s for s in memory.get_finished_spans()}["ask"].context.trace_id
+    expected = format(trace_id, "032x")
+    answer = reply["answer"]["answer"]
+    assert answer["trace_id"] == expected
+    assert answer["trace_url"] == f"http://localhost:3000/trace/{expected}"
+    again = traced.get(f"/api/chats/{reply['chat_id']}").json()["messages"][1]["answer"]
+    assert (again["trace_id"], again["trace_url"]) == (expected, answer["trace_url"])
+
+
+# --- the books of the library (step 19) ---------------------------------------------
+
+
+@pytest.fixture
+def books_client(api, tmp_path, monkeypatch):
+    (tmp_path / "books").mkdir()
+    (tmp_path / "books" / "water.pdf").write_bytes(b"%PDF-1.4 fake")
+    (tmp_path / "books" / "notes.txt").write_text("not a pdf")
+    (tmp_path / "secret.pdf").write_bytes(b"%PDF-1.4 outside the library")
+    monkeypatch.setenv("KA_LIBRARY__BOOKS_DIR", str(tmp_path / "books"))
+    _, searches, _, store = api
+    return TestClient(create_app(load_settings(), searches, store))
+
+
+def test_a_pdf_of_the_library_is_served_inline(books_client):
+    reply = books_client.get("/api/books/water.pdf")
+
+    assert reply.status_code == 200 and reply.content == b"%PDF-1.4 fake"
+    assert reply.headers["content-type"] == "application/pdf"
+
+
+@pytest.mark.parametrize("path", ["notes.txt", "missing.pdf", "../secret.pdf", "%2e%2e/secret.pdf", "..%2Fsecret.pdf"])
+def test_only_pdfs_inside_the_library_are_served(books_client, path):
+    assert books_client.get(f"/api/books/{path}").status_code == 404

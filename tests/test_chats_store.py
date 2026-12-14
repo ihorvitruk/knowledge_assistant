@@ -1,5 +1,6 @@
 """The chat store. The title and the details are plain code; the rest runs on a real throwaway Postgres database."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import psycopg
@@ -64,6 +65,17 @@ def test_an_answer_keeps_its_sources_and_details_exactly(chat_store):
     assert (answer.position, answer.role, answer.content) == (2, "answer", "Boil it [1].")
     assert answer.answer == DETAILS  # including the degree sign and the nested numbers
     assert question.answer is None
+
+
+def test_the_trace_id_of_an_answer_is_kept_and_is_none_when_there_was_no_trace(chat_store):
+    chat_id = chat_store.start_chat("Q")
+    chat_store.add_answer(chat_id, "A [1].", replace(DETAILS, trace_id="0af7651916cd43dd8448eb211c80319c"))
+    chat_store.add_question(chat_id, "Q2")
+    chat_store.add_answer(chat_id, "B [1].", DETAILS)
+
+    answers = [m.answer for m in chat_store.get_chat(chat_id).messages if m.answer]
+
+    assert [a.trace_id for a in answers] == ["0af7651916cd43dd8448eb211c80319c", None]
 
 
 def test_an_answer_without_details_is_allowed(chat_store):

@@ -93,3 +93,32 @@ button:disabled { cursor: default; opacity: 0.5; }
 .stop { background: #c0392b; color: #fff; }
 
 @media (max-width: 700px) { .layout { grid-template-columns: 1fr; } .sidebar { display: none; } }
+
+/* Sources and details under an answer (step 19) */
+button.cite { border: 0; font-family: inherit; cursor: pointer; line-height: inherit; }
+button.cite:hover { background: var(--accent); color: var(--bg, #fff); }
+.footer-line { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; }
+.footer-line > span { margin-right: auto; }
+.footer-toggle { background: none; border: 1px solid var(--line); border-radius: 0.4rem; color: var(--accent); cursor: pointer; font: inherit; padding: 0.1rem 0.55rem; }
+.footer-toggle[aria-expanded="true"] { background: var(--cite-bg, #e8eefc); }
+.sources { list-style: none; margin: 0.6rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+.source { border: 1px solid var(--line); border-radius: 0.5rem; }
+.source.flash { outline: 2px solid var(--accent); }
+.source-head { display: flex; gap: 0.5rem; align-items: baseline; width: 100%; background: none; border: 0; color: inherit; cursor: pointer; font: inherit; padding: 0.4rem 0.6rem; text-align: left; }
+.source-title { font-weight: 600; }
+.source-place { color: var(--muted); }
+.source-body { padding: 0 0.7rem 0.6rem; }
+.passage { margin: 0 0 0.4rem; padding: 0.4rem 0.7rem; border-left: 3px solid var(--line); white-space: pre-wrap; max-height: 20rem; overflow: auto; color: var(--fg, inherit); }
+.source-links { font-size: 0.8rem; }
+.details { margin-top: 0.6rem; padding: 0.6rem 0.8rem; border: 1px solid var(--line); border-radius: 0.5rem; }
+.details dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 1rem; margin: 0; }
+.details dt { color: var(--muted); }
+.details dd { margin: 0; }
+.details h4 { margin: 0.8rem 0 0.3rem; }
+.numbers { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 1.2rem; }
+.numbers span { color: var(--muted); }
+.passages { width: 100%; border-collapse: collapse; }
+.passages th, .passages td { text-align: left; padding: 0.2rem 0.5rem 0.2rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.passages tr.is-cited td { font-weight: 600; }
+.passages small { font-weight: 400; color: var(--muted); }
+.trace { margin: 0.7rem 0 0; }

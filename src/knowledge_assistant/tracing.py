@@ -61,6 +61,17 @@ class Step:
         except Exception:
             pass
 
+    @property
+    def trace_id(self) -> str | None:
+        """The id of the whole trace (32 hex digits, as Langfuse shows it); None while tracing is off."""
+        if self._span is None:
+            return None
+        try:
+            context = self._span.get_span_context()
+            return format(context.trace_id, "032x") if context.is_valid else None
+        except Exception:
+            return None
+
     def output(self, value) -> None:
         self._set("langfuse.observation.output", _json(value))
 

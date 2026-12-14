@@ -33,6 +33,7 @@ class AnswerDetails:
     cited: list[int] = field(default_factory=list)  # numbers of the sources the answer cites
     sources: list[dict] = field(default_factory=list)  # every passage given to the model, with its score
     details: dict = field(default_factory=dict)  # counts, notes, seconds, tokens
+    trace_id: str | None = None  # the Langfuse trace of this answer; None if tracing was off (step 19)
 
 
 @dataclass(frozen=True)
@@ -114,9 +115,9 @@ class ChatStore:
             message_id = self._insert_message(connection, chat_id, "answer", text)
             if details is not None:
                 connection.execute(
-                    "INSERT INTO answer_details (message_id, model, keywords, cited, sources, details) "
-                    "VALUES (%s, %s, %s, %s, %s, %s)",
-                    (message_id, details.model, details.keywords, Jsonb(details.cited), Jsonb(details.sources), Jsonb(details.details)),
+                    "INSERT INTO answer_details (message_id, model, keywords, cited, sources, details, trace_id) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                    (message_id, details.model, details.keywords, Jsonb(details.cited), Jsonb(details.sources), Jsonb(details.details), details.trace_id),
                 )  # fmt: skip
             return message_id
 
@@ -156,7 +157,7 @@ class ChatStore:
                 return None
             rows = connection.execute(
                 "SELECT m.id, m.position, m.role, m.content, m.created_at, "
-                "d.model, d.keywords, d.cited, d.sources, d.details "
+                "d.model, d.keywords, d.cited, d.sources, d.details, d.trace_id "
                 "FROM messages m LEFT JOIN answer_details d ON d.message_id = m.id "
                 "WHERE m.chat_id = %s ORDER BY m.position",
                 (chat_id,),
@@ -164,7 +165,7 @@ class ChatStore:
         messages = [
             Message(
                 row["id"], row["position"], row["role"], row["content"], row["created_at"],
-                None if row["model"] is None else AnswerDetails(row["model"], row["keywords"], row["cited"], row["sources"], row["details"]),
+                None if row["model"] is None else AnswerDetails(row["model"], row["keywords"], row["cited"], row["sources"], row["details"], row["trace_id"]),
             )
             for row in rows
         ]  # fmt: skip

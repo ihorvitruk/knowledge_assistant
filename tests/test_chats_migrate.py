@@ -60,7 +60,7 @@ def test_a_missing_folder_is_an_error(tmp_path):
 def test_the_migrations_of_the_project_are_valid_and_start_with_the_chats():
     migrations = read_migrations(REAL_MIGRATIONS)
 
-    assert migrations[0].name == "0001_chats.sql"
+    assert [m.name for m in migrations][:2] == ["0001_chats.sql", "0002_trace_id.sql"]
 
 
 # --- applying them, real database -------------------------------------------
@@ -83,9 +83,9 @@ def tables(connection) -> set[str]:
 def test_the_real_migrations_make_the_tables_and_record_themselves(connection):
     applied = migrate(connection, read_migrations(REAL_MIGRATIONS))
 
-    assert [m.name for m in applied] == ["0001_chats.sql"]
+    assert [m.name for m in applied] == ["0001_chats.sql", "0002_trace_id.sql"]
     assert {"chats", "messages", "answer_details", "schema_migrations"} <= tables(connection)
-    assert connection.execute("SELECT version, name FROM schema_migrations").fetchall() == [(1, "0001_chats.sql")]
+    assert connection.execute("SELECT version, name FROM schema_migrations").fetchall() == [(1, "0001_chats.sql"), (2, "0002_trace_id.sql")]
 
 
 def test_a_second_run_applies_nothing(connection):

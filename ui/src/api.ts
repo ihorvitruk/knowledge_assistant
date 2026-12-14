@@ -6,6 +6,8 @@ export type AnswerInfo = {
   cited: number[];
   sources: Record<string, unknown>[];
   details: Record<string, unknown>;
+  trace_id?: string | null;
+  trace_url?: string | null;
 };
 
 export type ServerMessage = {

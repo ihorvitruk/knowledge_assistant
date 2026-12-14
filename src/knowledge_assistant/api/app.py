@@ -61,7 +61,9 @@ def create_app(settings: Settings, search: Search, store: ChatStore, busy_grace_
                 return Response(status_code=STATUS_CLIENT_CLOSED)
         finally:
             state["busy"] = False
-        return await asyncio.to_thread(stored, _save, store, body, answered)
+        reply = await asyncio.to_thread(stored, _save, store, body, answered)
+        _with_trace_links(settings, reply)
+        return reply
 
     @app.get("/api/chats", response_model=list[schemas.ChatSummaryOut])
     def chats():
@@ -72,12 +74,21 @@ def create_app(settings: Settings, search: Search, store: ChatStore, busy_grace_
         found = stored(store.get_chat, chat_id)
         if found is None:
             raise HTTPException(404, f"there is no chat {chat_id}")
-        return found
+        return _with_trace_links(settings, schemas.ChatOut.model_validate(found, from_attributes=True))
 
     @app.delete("/api/chats/{chat_id}", status_code=204)
     def delete_chat(chat_id: int):
         if not stored(store.delete_chat, chat_id):
             raise HTTPException(404, f"there is no chat {chat_id}")
+
+    @app.get("/api/books/{path:path}", include_in_schema=False)
+    def book(path: str):
+        """A PDF of the library, for the source cards (`#page=N` in the link opens it at that page). Nothing else is served."""
+        root = settings.library.books_dir.resolve()
+        file = (root / path).resolve()
+        if file.suffix.lower() != ".pdf" or not file.is_relative_to(root) or not file.is_file():
+            raise HTTPException(404, "there is no such book")
+        return FileResponse(file, media_type="application/pdf")
 
     @app.get("/api/models", response_model=schemas.ModelsOut)
     def models():
@@ -93,6 +104,15 @@ def create_app(settings: Settings, search: Search, store: ChatStore, busy_grace_
 
     _serve_the_ui(app, settings.api.ui_dir)  # last: the API routes above are matched first
     return app
+
+
+def _with_trace_links(settings: Settings, out):
+    """Fill `trace_url` of every answer that has a trace id (Langfuse opens `/trace/<id>` in its project). Returns `out`."""
+    messages = out.messages if isinstance(out, schemas.ChatOut) else [out.question, out.answer]
+    for message in messages:
+        if message.answer is not None and message.answer.trace_id:
+            message.answer.trace_url = f"{settings.tracing.url.rstrip('/')}/trace/{message.answer.trace_id}"
+    return out
 
 
 UI_NOT_BUILT = (
@@ -145,7 +165,7 @@ async def _answer(settings: Settings, search: Search, body: schemas.ChatRequest)
             generation = await astream_chat(writer, prompt.messages, thinking=body.thinking)
         except LLMError as error:
             raise HTTPException(502, str(error)) from error
-        answered = answer_steps.finish(model, found, prompt, generation)
+        answered = answer_steps.finish(model, found, prompt, generation, step.trace_id)
         step.output(answered.text)
         step.metadata(cited=answered.citations.cited, unknown_citations=answered.citations.unknown, keywords=found.keywords)
         return answered

@@ -34,8 +34,8 @@ def prepare(question: str, found: Combined) -> Prompt:
     return Prompt(sources, build_messages(question, sources))
 
 
-def finish(model: str, found: Combined, prompt: Prompt, generation: Generation) -> Answered:
-    """Check the citation marks of the answer and collect the details of how it was made."""
+def finish(model: str, found: Combined, prompt: Prompt, generation: Generation, trace_id: str | None = None) -> Answered:
+    """Check the citation marks of the answer and collect the details of how it was made (`trace_id`: its trace, if any)."""
     citations = check_citations(generation.text, len(prompt.sources))
-    details = answer_details(model, found, prompt.sources, citations.cited, citations.unknown, generation)
+    details = answer_details(model, found, prompt.sources, citations.cited, citations.unknown, generation, trace_id)
     return Answered(generation.text, citations, details)

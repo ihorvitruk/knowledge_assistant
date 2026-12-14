@@ -300,3 +300,19 @@ def test_a_server_that_is_down_is_named_once_in_plain_words(free_port, monkeypat
         tracing.stop()
     err = capsys.readouterr().err
     assert err.count("does not take the traces") == 1 and "going on without tracing" in err
+
+
+def test_a_step_knows_its_trace_id_as_langfuse_writes_it(exporter):
+    with tracing.span("ask") as root:
+        with tracing.span("search") as child:
+            inside = (root.trace_id, child.trace_id)
+
+    spans = by_name(exporter)
+    assert inside[0] == inside[1] == format(spans["ask"].context.trace_id, "032x")
+    assert len(inside[0]) == 32
+
+
+def test_a_step_has_no_trace_id_while_tracing_is_off():
+    tracing.stop()
+    with tracing.span("ask") as step:
+        assert step.trace_id is None

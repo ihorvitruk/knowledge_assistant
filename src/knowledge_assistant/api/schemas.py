@@ -33,6 +33,8 @@ class AnswerOut(BaseModel):
     cited: list[int]
     sources: list[dict]
     details: dict
+    trace_id: str | None = None  # the Langfuse trace of this answer, if tracing was on when it was made (story 7.3)
+    trace_url: str | None = Field(None, description="the address of that trace in the local Langfuse; filled in by the API")
 
 
 class MessageOut(BaseModel):

@@ -18,7 +18,13 @@ def _generation(generation: Generation) -> dict:
 
 
 def answer_details(
-    model: str, found: Combined, sources: list[Source], cited: list[int], unknown: list[int], generation: Generation
+    model: str,
+    found: Combined,
+    sources: list[Source],
+    cited: list[int],
+    unknown: list[int],
+    generation: Generation,
+    trace_id: str | None = None,
 ) -> AnswerDetails:
     """The details of an answer made from a search: every passage given to the model, which of them were cited."""
     given = [
@@ -31,6 +37,7 @@ def answer_details(
     return AnswerDetails(
         model=model,
         keywords=found.keywords,
+        trace_id=trace_id,
         cited=list(cited),
         sources=given,
         details={
@@ -47,6 +54,6 @@ def answer_details(
     )
 
 
-def answer_details_without_search(model: str, generation: Generation) -> AnswerDetails:
+def answer_details_without_search(model: str, generation: Generation, trace_id: str | None = None) -> AnswerDetails:
     """The details of an answer from the model alone: no passages, only the model and its numbers."""
-    return AnswerDetails(model=model, details={"no_search": True, "generation": _generation(generation)})
+    return AnswerDetails(model=model, trace_id=trace_id, details={"no_search": True, "generation": _generation(generation)})

@@ -1054,7 +1054,7 @@ def _ask(
         _print_numbers(settings, generation)
         if store is None:
             return EXIT_OK
-        details = chat_record.answer_details_without_search(settings.ollama.answer_model, generation)
+        details = chat_record.answer_details_without_search(settings.ollama.answer_model, generation, step.trace_id)
         return _save_answer(store, chat_id, question, generation.text, details)
 
     if not question.strip():
@@ -1084,7 +1084,7 @@ def _ask(
         return EXIT_FAILED
     print()
 
-    answered = answer_steps.finish(settings.ollama.answer_model, found, prompt, generation)
+    answered = answer_steps.finish(settings.ollama.answer_model, found, prompt, generation, step.trace_id)
     checked = answered.citations
     step.output(generation.text)
     step.metadata(cited=sorted(checked.cited), unknown_citations=sorted(checked.unknown), keywords=found.keywords)
