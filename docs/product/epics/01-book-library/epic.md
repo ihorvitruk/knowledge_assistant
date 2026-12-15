@@ -1,6 +1,6 @@
 # Epic 1: Book library
 
-Status: approved
+Status: released in V1: 13 of 14 acceptance criteria met, 1 partly met (`docs/release/v1.md`)
 
 Ihor drops books into `library/books/`, runs one command, and they become searchable by meaning
 and by exact words, with enough detail kept to cite them.

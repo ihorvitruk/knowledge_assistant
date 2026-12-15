@@ -1,6 +1,6 @@
 # Epic 3: Answer with sources
 
-Status: approved
+Status: released in V1: 10 of 13 acceptance criteria met, 3 partly met (`docs/release/v1.md`)
 
 One LLM call writes the answer from the reranked passages of both sources, in the question's language,
 with every claim tied to a citation, or says "I don't know".

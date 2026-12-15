@@ -4,13 +4,15 @@ For a new session: read this file after `CLAUDE.md`. It holds what a session nee
 lessons or the ADRs: the state, the way of working, how to set up a machine, and what earlier steps found that later
 steps must use. Keep it current: at the end of every step, update the status and the findings (see "At the end of a step").
 
-Last updated: 2026-12-15, after step 21 (setup and README; Ihor confirmed the check). Step 20 is committed (`Step 20: rating`).
+Last updated: 2026-12-15, after step 22 (V1 release). Step 21 is committed (`Step 21: setup and README`).
 
 ## Where we are
 
-- Steps 0 to 21 and 5.1 are done. **The next step is 22: "V1 release"** (plan table in `docs/plan/README.md`): the full eval run, the numbers for the CV, a retro, tag `v1.0`.
+- **V1 is released: steps 0 to 22 and 5.1 are done; the plan has no next step.** The acceptance report is `docs/release/v1.md` (release checks, the eval run against the baseline,
+  the numbers for the CV, all 107 criteria with verdicts, known limitations, what V2 could be, a retro); lesson 22 explains it. Any new work is V2: it needs its own
+  plan (Opus: product and plan), and should start from "What V2 could be" in the report.
   The answer path (steps 0 to 11) works, step 12 wrote the evals lesson and the reference set (`evals/`), and step 13 built `eval` and saved the first baseline (`evals/baseline/`).
-- 734 Python tests pass (`uv run pytest -q`, from the project root; none skipped with compose Postgres up) and 64 UI tests (`cd ui && npm test`).
+- 734 Python tests pass (`uv run pytest -q`, from the project root; none skipped with compose Postgres up) and 64 UI tests (`cd ui && npm test`); re-run at the release.
 - What works now, as commands (`uv run knowledge_assistant <command>`): `config`, `check` (nine checks since step 21: services, Ollama and its models, model files, books, index, chat schema, UI build, Langfuse if on), `catalog [--fill]`, `books --dry-run`,
   `passages`, `embed`, `index`, `search "..."` (books and Wikipedia ranked together by the reranker), `search books "..."`, `zims`, `keywords "..."`, `search wiki "..."`,
   `ask "..."` (the answer with `[n]` citations and the sources under it; `--top N`, `--full`, `--thinking LEVEL`), `ask --no-search "..."` (the model alone),
@@ -18,9 +20,9 @@ Last updated: 2026-12-15, after step 21 (setup and README; Ihor confirmed the ch
   `ask --save "..."` (also saves the question, answer, sources and details as a new chat in Postgres; `--chat ID` adds to a chat), `chats migrate|list|show ID|delete ID` (lesson 16), `ratings list|export [--rating up|down] [--output FILE]` (rated answers, lesson 20), `serve [--port N]` (the HTTP API on 127.0.0.1:8000, docs at `/docs`, lesson 17; since step 18 it also serves the chat UI at `/` once `cd ui && npm install && npm run build` has made `ui/dist/`, lesson 18).
   Tracing is off by default: `docker compose --profile tracing up -d` starts Langfuse (http://localhost:3000, login `local@localhost.localdomain` / `knowledge-assistant`), `KA_TRACING__ENABLED=true` (or `[tracing] enabled = true`) makes `ask`, `search` and `eval` leave traces (lesson 14).
 - Lessons for each step are in `docs/lessons/` (`NN-name.md` in English, `NN-name.uk.md` in Ukrainian). The latest are the best
-  description of how the code works: 06 (index), 07 (hybrid book search), 08 (Wikipedia search), 09 (keywords), 10 (the reranker and the combined search), 11 (the answer: prompt, citations, sources), 12 (evals: the theory and the reference set), 13 (the eval runner, the judge, the baseline), 14 (tracing with Langfuse), 15 (model comparison), 16 (chat store: Postgres, migrations), 17 (API: FastAPI, Stop, cancellation), 18 (chat UI: React, assistant-ui, Vite), 19 (sources and details in the chat, the trace link), 20 (rating: thumbs and comment, score in the trace, export, the guide), 21 (setup and README: the nine checks, the clean-copy run).
+  description of how the code works: 06 (index), 07 (hybrid book search), 08 (Wikipedia search), 09 (keywords), 10 (the reranker and the combined search), 11 (the answer: prompt, citations, sources), 12 (evals: the theory and the reference set), 13 (the eval runner, the judge, the baseline), 14 (tracing with Langfuse), 15 (model comparison), 16 (chat store: Postgres, migrations), 17 (API: FastAPI, Stop, cancellation), 18 (chat UI: React, assistant-ui, Vite), 19 (sources and details in the chat, the trace link), 20 (rating: thumbs and comment, score in the trace, export, the guide), 21 (setup and README: the nine checks, the clean-copy run), 22 (V1 release: acceptance, reading results honestly, the retro).
 - The plan, the product, the architecture and the brief are also Claude Docs (links in `CLAUDE.md`). Every step's status is `done` in
-  both the repository plan and the Claude Docs plan up to step 20; step 21 too.
+  both the repository plan and the Claude Docs plan, step 22 included. Each story file ticks the criteria V1 meets; an unticked one says "partly met" or "not met".
 
 ## Starting a step in a fresh session (the default)
 
@@ -177,6 +179,14 @@ downloaded. Run `uv run pytest` from the project root (not from `tests/`).
 22. **Step 21 did this** (lesson 21): (a) `checks.py` has nine checks (`qdrant`, `kiwix`, `postgres`, `ollama`, `models`, `books`, `index`, `schema`, `ui`, plus `tracing` only when `[tracing] enabled`); each asks a real question, never changes anything, and has a hint. `/api/health` uses the same `run_checks` (its own Ollama check was removed). Tests for checks must point Ollama at a closed port too, or they depend on what runs on the laptop.
     (b) `README.md` is the setup guide: ten steps, stop and start, settings, tracing. No setup script and no download command (story 8.1). (c) **Followed on a clean copy** (throwaway compose project `-p ka_clean`, other ports through an override file and `KA_` variables, real downloads of the model files, one book, one small ZIM): nine `ok`, `index` 31.6 s for 342 passages, `ask` 83 s, `serve` health and page. The copy and its volumes were deleted; Ihor's stack was untouched.
     (d) **Found: Colima shares only the home folder with its VM**, so a project under `/tmp` gets an empty `library/zim` in Kiwix, which restarts forever; the README and the Kiwix hint say so. Keep any throwaway copy inside the home folder. (e) Not done: see the open items.
+23. **Step 22 did this** (lesson 22, `docs/release/v1.md`): (a) release checks: 734 + 64 tests, `check` nine `ok`, the README path unchanged since the clean copy of step 21.
+    (b) Release run `v1-release` (`evals/runs/`, not in Git) **passed the gate** against `m-ornith-35b`: hit@8 0.76, hit@20 0.86, facts@8 0.65, MRR 0.45, correctness 0.64, faithfulness 0.94
+    (13 unsupported claims of 129; 7 of 123 in the baseline), relevance 1.00, refusal 1.00, planted 3 of 3 (the q23 false alarm of the check did not fire this time; the check is unchanged), language 1.00, citations 1.00;
+    41 min (answers 20.7, grading about 20); search without the LLM P50 5.3 s, P95 8.0 s; an answer P50 47.3 s, P95 85.1 s. It was **not** accepted as the baseline (Ihor's choice to make).
+    (c) **The search is repeatable**: the same keywords and the same 8 passages for all 25 questions as in the baseline run, so the answer metrics' movements are the answer model's own noise
+    (correctness 3 questions worse, 3 better; faithfulness 3 against 4). A V2 answer change must beat that.
+    (d) Acceptance: 107 criteria in 35 stories, 93 met, 12 partly, 2 not met (6.2: the 90% search target; 7.5: lesson 14 lacks the observability trade-offs). Found only by reading the stories:
+    story 1.5 has no command that lists the index with passage counts and dates; story 7.5 asked lesson 14 for GenAI semantic conventions, what not to record, sampling, LangSmith and Helicone with links.
 
 ## Standing permissions from Ihor
 
@@ -185,6 +195,9 @@ downloaded. Run `uv run pytest` from the project root (not from `tests/`).
 - Services are normally started with `colima start`, `docker compose up -d`; Ollama runs natively (`ollama serve` if it is not running).
 
 ## Open items and ideas (not decided, not scheduled)
+
+- **V2 candidates** are listed in order in `docs/release/v1.md` ("What V2 could be"): the search first (books' share of the 8, title in the reranker, Qwen3-Reranker, a minimum score), then a bigger question set, faithfulness, streaming, follow-up questions, the lesson 14 gaps, the 16 GB laptop, an index listing.
+- The release run `v1-release` can become the baseline with `eval accept v1-release` if Ihor wants; it equals the baseline in search and is within the noise in answers.
 
 - `check` does not prove the index matches the books (it counts passages), the disk space or the memory (lesson 21).
 - `docs/library/reading-list.md` still says "proposed by Claude, not yet chosen by Ihor"; the ZIM files in it are downloaded.

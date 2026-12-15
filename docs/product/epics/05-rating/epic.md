@@ -1,6 +1,6 @@
 # Epic 5: Rating
 
-Status: approved
+Status: released in V1: 9 of 9 acceptance criteria met (`docs/release/v1.md`)
 
 Ihor rates answers in the chat, and every rating lands in the trace and can become a new eval question.
 

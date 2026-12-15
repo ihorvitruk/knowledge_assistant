@@ -1,6 +1,6 @@
 # Epic 4: Chat
 
-Status: approved
+Status: released in V1: 12 of 12 acceptance criteria met (`docs/release/v1.md`)
 
 A chat in the browser where Ihor asks a question, gets the answer with its sources and how it was found,
 and comes back to past chats later.

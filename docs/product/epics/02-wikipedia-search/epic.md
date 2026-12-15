@@ -1,6 +1,6 @@
 # Epic 2: Wikipedia search
 
-Status: approved
+Status: released in V1: 10 of 11 acceptance criteria met, 1 partly met (`docs/release/v1.md`)
 
 The assistant searches every ZIM file in `library/zim/` through a local Kiwix server, with the question's
 keywords turned into English first, and passes the best passages on with links Ihor can open.

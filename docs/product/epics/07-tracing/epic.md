@@ -1,6 +1,6 @@
 # Epic 7: Tracing
 
-Status: approved
+Status: released in V1: 11 of 16 acceptance criteria met, 4 partly met, 1 not met (`docs/release/v1.md`)
 
 Every answer leaves a trace of each step it took, with time and tokens, in a tracing tool that runs on the laptop.
 

@@ -1,6 +1,6 @@
 # Epic 8: Setup
 
-Status: approved
+Status: released in V1: 8 of 9 acceptance criteria met, 1 partly met (`docs/release/v1.md`)
 
 Anyone with a Mac, Ollama and Docker can clone the repository, follow the README
 and have the assistant running with a few commands.

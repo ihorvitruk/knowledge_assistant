@@ -5,8 +5,11 @@ Nothing leaves the laptop: the answer model runs in Ollama, the search runs in o
 books and Wikipedia stay on disk. It is a learning project: every part is built from scratch and explained
 in a lesson, one lesson per step.
 
-**Status:** V1 is built (plan steps 0 to 21). The chat in the browser answers with `[n]` citations, shows the
-sources and the details of each answer, and takes a thumbs up or down. Step 22 is the release.
+**Status:** V1 is released (plan steps 0 to 22, 2026-12-15). The chat in the browser answers with `[n]` citations, shows the
+sources and the details of each answer, and takes a thumbs up or down. What V1 does, measured, and what it does not do is in
+[`docs/release/v1.md`](docs/release/v1.md): on a hand-built set of 25 questions in 6 languages it invents no answer when the library
+has none, ignores planted instructions, and answers in the question's language; the right source reaches the model for 76% of the questions,
+and an answer takes about 47 s (median) on the laptop.
 
 ## What you need
 
@@ -214,6 +217,7 @@ The tests use fakes and need none of the setup above, except that the chat-store
 
 ## Where to read
 
+- `docs/release/v1.md`: the V1 acceptance report: the release checks, the eval numbers, every story's criteria, the known limitations, a retro.
 - `docs/handoff.md`: where the project stands, what earlier steps found. Start here when you continue the work.
 - `docs/plan/README.md`: the 23 steps and their status.
 - `docs/lessons/`: one lesson for each step, in English (`NN-name.md`) and Ukrainian (`NN-name.uk.md`).

@@ -1,6 +1,6 @@
 # Epic 6: Evals
 
-Status: approved
+Status: released in V1: 20 of 23 acceptance criteria met, 2 partly met, 1 not met (`docs/release/v1.md`)
 
 A reference set built from careful manual searches, one command that scores the system on it,
 and a gate that stops any change that makes it worse.
