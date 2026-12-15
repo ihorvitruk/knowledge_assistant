@@ -189,6 +189,7 @@ downloaded. Run `uv run pytest` from the project root (not from `tests/`).
 - `check` does not prove the index matches the books (it counts passages), the disk space or the memory (lesson 21).
 - `docs/library/reading-list.md` still says "proposed by Claude, not yet chosen by Ihor"; the ZIM files in it are downloaded.
 - Lessons 3 and 4 keep some "not fixed yet" notes as history (titles in citations were fixed in lesson 5a).
+- **Idea (2026-12-15, not decided): a model larger than the memory, for the 16 GB laptop.** Some GitHub projects stream the weights from the SSD into unified memory: `MLX-Flash` (szibis; and matt-k-wong/mlx-flash, not the PyPI package of that name), `Hypura` (GGUF), `ssd-llm`, `SwiftLM`, `mac-code`, `Oscar`. They work best with MoE models (only the active experts are loaded), so `qwen3.6:35b-a3b` is a candidate; dense models are very slow (mac-code's own README: 0.18 tok/s for a 27B on a 16 GB Mac mini). All speeds are the authors' claims, nothing was run here, and llama.cpp issue 19825 reports kernel panics. Our code talks to Ollama (`[ollama] base_url`, OpenAI API), so such a server could be used only if it offers an OpenAI-compatible API, and `check` (`/api/tags`) and `/api/models` would not work with it. To try it, Ihor tests on the 16 GB laptop first.
 - Not tried: installing Homebrew packages, Ollama or Colima from nothing; the 16 GB laptop; a download with resume (`curl -C -`).
 
 ## At the end of a step
