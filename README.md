@@ -174,6 +174,27 @@ deletes it.
 
 **Never run `docker compose down -v`:** `-v` deletes the volumes, that is, the book index and the chats.
 
+## Add new books
+
+1. Copy the new files into `library/books/`. Optional: set or correct a title in `library/catalog.toml` (step 4).
+2. Update the index (the services must be running):
+
+   ```bash
+   uv run knowledge_assistant index
+   ```
+
+   It reads only the books that are new or changed, and it also removes from the index the books that are no longer in
+   `library/books/`. The books that did not change are not read again, so this is much faster than the first run.
+3. Check the result:
+
+   ```bash
+   uv run knowledge_assistant check
+   ```
+
+   The line about the book index shows the number of passages.
+
+`serve` does not need a restart: it reads the same index on every question.
+
 ## Settings
 
 The defaults work without any file. To change a setting, copy the example and edit it (`config.toml` is ignored by Git):
