@@ -38,10 +38,12 @@ class Searches:
 
     def __init__(self, error: Exception | None = None):
         self.calls: list[tuple[str, int, str | None]] = []
+        self.llms: list = []  # the model settings each search was given (the keywords follow the chosen model)
         self.error = error
 
-    def __call__(self, question, top, keywords=None):
+    def __call__(self, question, top, keywords=None, llm=None):
         self.calls.append((question, top, keywords))
+        self.llms.append(llm)
         if self.error:
             raise self.error
         return found()
@@ -204,7 +206,7 @@ def test_a_question_leaves_one_trace_with_the_search_and_the_model_inside(api):
     inside_the_trace = []
     original = searches.__call__
 
-    def traced_search(question, top, keywords=None):
+    def traced_search(question, top, keywords=None, llm=None):
         with tracing.span("search_probe"):  # runs in a worker thread, like the real search
             inside_the_trace.append(True)
         return original(question, top, keywords)
@@ -266,19 +268,197 @@ def test_a_chat_can_be_deleted_and_is_then_gone(api):
 # --- the models and the health ---------------------------------------------------
 
 
-def test_the_models_are_the_ones_installed_in_ollama_and_the_default_comes_from_the_config(api):
-    client, _, _, _ = api
-
-    assert client.get("/api/models").json() == {"default": "ornith:35b", "models": ["flint:40b", "ornith:35b"]}
+GEMINI_KEY = "AIza-test-key-0123456789"
 
 
-def test_the_models_say_so_when_ollama_is_not_running(chat_settings, chat_store, free_port, monkeypatch):
-    monkeypatch.setenv("KA_OLLAMA__BASE_URL", f"http://127.0.0.1:{free_port}/v1")
+def picker(chat_settings, chat_store, fake_ollama, monkeypatch, *, ollama: str | None, gemini: str | None):
+    """The app with the two providers in one of their states (story 9.3).
+
+    ollama: "up" (two models), "empty" (running without models) or None (down, a closed port).
+    gemini: "key" (a key and two models) or None (no key).
+    """
+    free = socket.socket()
+    free.bind(("127.0.0.1", 0))
+    closed = f"http://127.0.0.1:{free.getsockname()[1]}/v1"
+    free.close()
+    if ollama is None:
+        monkeypatch.setenv("KA_OLLAMA__BASE_URL", closed)
+    else:
+        local = fake_ollama(chunks=ANSWER, installed=["ornith:35b", "flint:40b"] if ollama == "up" else [])
+        monkeypatch.setenv("KA_OLLAMA__BASE_URL", local.base_url)
+    online = None
+    if gemini is not None:
+        online = fake_ollama(chunks=ANSWER, installed=["gemini-test-flash", "gemini-test-lite", "text-embedding-test"])
+        monkeypatch.setenv("KA_GEMINI__BASE_URL", online.base_url)
+        monkeypatch.setenv("KA_GEMINI__API_KEY", GEMINI_KEY)
+    searches = Searches()
+    return TestClient(create_app(load_settings(), searches, chat_store)), searches, online
+
+
+def providers_of(client) -> dict:
+    reply = client.get("/api/models")
+    assert reply.status_code == 200
+    return {provider["name"]: provider for provider in reply.json()["providers"]}
+
+
+def test_both_providers_available_lists_the_models_of_each_and_marks_the_online_one(chat_settings, chat_store, fake_ollama, monkeypatch):
+    client, _, _ = picker(chat_settings, chat_store, fake_ollama, monkeypatch, ollama="up", gemini="key")
+
+    body = client.get("/api/models").json()
+    by_name = providers_of(client)
+
+    assert (body["default_provider"], body["default_model"]) == ("ollama", "ornith:35b")
+    assert [p["name"] for p in body["providers"]] == ["ollama", "gemini"]
+    assert by_name["ollama"] == {"name": "ollama", "label": "Ollama (this computer)", "online": False, "available": True, "models": ["flint:40b", "ornith:35b"], "hint": "", "blocked": {}}
+    assert (by_name["gemini"]["online"], by_name["gemini"]["available"]) == (True, True)
+    assert by_name["gemini"]["models"] == ["gemini-test-flash", "gemini-test-lite"]  # the embedding model is not a text model
+
+
+def test_with_ollama_down_the_models_still_answer_and_the_local_provider_says_why(chat_settings, chat_store, fake_ollama, monkeypatch):
+    client, _, _ = picker(chat_settings, chat_store, fake_ollama, monkeypatch, ollama=None, gemini="key")
+
+    by_name = providers_of(client)
+
+    assert by_name["ollama"]["available"] is False and by_name["ollama"]["models"] == []
+    assert "not running" in by_name["ollama"]["hint"] and "ollama serve" in by_name["ollama"]["hint"]
+    assert by_name["gemini"]["available"] is True
+
+
+def test_ollama_that_runs_without_models_is_unavailable_with_its_own_hint(chat_settings, chat_store, fake_ollama, monkeypatch):
+    client, _, _ = picker(chat_settings, chat_store, fake_ollama, monkeypatch, ollama="empty", gemini="key")
+
+    hint = providers_of(client)["ollama"]["hint"]
+
+    assert "has no models" in hint and "ollama pull" in hint
+
+
+def test_without_a_gemini_key_the_provider_says_which_key_goes_in_which_file(chat_settings, chat_store, fake_ollama, monkeypatch):
+    client, _, _ = picker(chat_settings, chat_store, fake_ollama, monkeypatch, ollama="up", gemini=None)
+
+    by_name = providers_of(client)
+
+    assert by_name["gemini"]["available"] is False and by_name["gemini"]["models"] == []
+    assert "secrets.toml" in by_name["gemini"]["hint"] and "api_key" in by_name["gemini"]["hint"] and GEMINI_KEY not in by_name["gemini"]["hint"]
+    assert by_name["ollama"]["available"] is True
+
+
+def test_with_both_unavailable_the_models_route_still_answers_and_names_both_reasons(chat_settings, chat_store, fake_ollama, monkeypatch):
+    client, _, _ = picker(chat_settings, chat_store, fake_ollama, monkeypatch, ollama=None, gemini=None)
+
+    body = client.get("/api/models").json()
+
+    assert [(p["name"], p["available"]) for p in body["providers"]] == [("ollama", False), ("gemini", False)]
+    assert "ollama serve" in body["providers"][0]["hint"] and "secrets.toml" in body["providers"][1]["hint"]
+    assert (body["default_provider"], body["default_model"]) == ("ollama", "ornith:35b")  # the config's, even if nothing can answer
+
+
+def test_a_gemini_that_cannot_be_reached_is_unavailable_with_the_providers_words_and_without_the_key(chat_settings, chat_store, fake_ollama, monkeypatch, free_port):
+    client, _, _ = picker(chat_settings, chat_store, fake_ollama, monkeypatch, ollama="up", gemini="key")
+    monkeypatch.setenv("KA_GEMINI__BASE_URL", f"http://127.0.0.1:{free_port}/v1beta/openai/")
     client = TestClient(create_app(load_settings(), Searches(), chat_store))
 
-    reply = client.get("/api/models")
+    gemini = providers_of(client)["gemini"]
 
-    assert reply.status_code == 502 and "ollama serve" in reply.json()["detail"]
+    assert gemini["available"] is False and "Google AI Studio" in gemini["hint"] and GEMINI_KEY not in gemini["hint"]
+
+
+def test_a_question_to_an_online_model_goes_to_that_provider_and_is_recorded_with_it(chat_settings, chat_store, fake_ollama, monkeypatch):
+    client, searches, online = picker(chat_settings, chat_store, fake_ollama, monkeypatch, ollama=None, gemini="key")
+
+    body = client.post("/api/chat", json={"question": "Q?", "provider": "gemini", "model": "gemini-test-flash"}).json()
+
+    assert online.requests[-1]["model"] == "gemini-test-flash" and online.auth_headers[-1] == f"Bearer {GEMINI_KEY}"
+    assert body["answer"]["answer"]["model"] == "gemini-test-flash"
+    assert body["answer"]["answer"]["details"]["provider"] == "gemini"
+
+
+def test_the_keywords_follow_the_chosen_provider_not_the_configured_one(chat_settings, chat_store, fake_ollama, monkeypatch):
+    """Config says Gemini, the person picks a local model: nothing may go online, the keywords call included."""
+    _, _, _ = picker(chat_settings, chat_store, fake_ollama, monkeypatch, ollama="up", gemini="key")
+    monkeypatch.setenv("KA_LLM__PROVIDER", "gemini")
+    monkeypatch.setenv("KA_LLM__ANSWER_MODEL", "gemini-test-flash")
+    searches = Searches()
+    client = TestClient(create_app(load_settings(), searches, chat_store))
+
+    client.post("/api/chat", json={"question": "Q?", "provider": "ollama", "model": "flint:40b"})
+
+    llm = searches.llms[-1]
+    assert (llm.provider, llm.keywords_provider_name, llm.keywords_model_name) == ("ollama", "ollama", "flint:40b")
+
+
+def test_asking_an_online_model_without_a_key_is_refused_before_the_search(chat_settings, chat_store, fake_ollama, monkeypatch):
+    client, searches, _ = picker(chat_settings, chat_store, fake_ollama, monkeypatch, ollama="up", gemini=None)
+
+    reply = client.post("/api/chat", json={"question": "Q?", "provider": "gemini", "model": "gemini-test-flash"})
+
+    assert reply.status_code == 502 and "secrets.toml" in reply.json()["detail"]
+    assert searches.calls == [] and client.get("/api/chats").json() == []
+
+
+LIMIT_ZERO = json.dumps([{"error": {"code": 429, "message": "Quota exceeded for metric: free_tier_input_token_count, limit: 0, model: gemini-test-flash"}}])
+
+
+def no_quota_app(chat_settings, chat_store, fake_ollama, monkeypatch, models=("gemini-test-flash", "gemini-test-lite")):
+    """The app with a Ollama that is up and a Gemini whose chat answers 429 with `limit: 0`."""
+    local = fake_ollama(chunks=ANSWER, installed=["ornith:35b"])
+    online = fake_ollama(chat_status=429, chat_body=LIMIT_ZERO, installed=list(models))
+    monkeypatch.setenv("KA_OLLAMA__BASE_URL", local.base_url)
+    monkeypatch.setenv("KA_GEMINI__BASE_URL", online.base_url)
+    monkeypatch.setenv("KA_GEMINI__API_KEY", GEMINI_KEY)
+    return TestClient(create_app(load_settings(), Searches(), chat_store))
+
+
+def test_a_model_with_no_free_quota_fails_once_with_the_providers_words_and_is_then_greyed_out(chat_settings, chat_store, fake_ollama, monkeypatch):
+    client = no_quota_app(chat_settings, chat_store, fake_ollama, monkeypatch)
+    assert providers_of(client)["gemini"]["blocked"] == {}
+
+    reply = client.post("/api/chat", json={"question": "Q?", "provider": "gemini", "model": "gemini-test-flash"})
+
+    assert reply.status_code == 502 and "no free quota" in reply.json()["detail"] and "Waiting will not help" in reply.json()["detail"]
+    gemini = providers_of(client)["gemini"]
+    assert gemini["available"] is True and gemini["models"] == ["gemini-test-lite"]
+    assert list(gemini["blocked"]) == ["gemini-test-flash"] and "limit: 0" in gemini["blocked"]["gemini-test-flash"]
+
+
+def test_an_ordinary_429_does_not_grey_the_model_out(chat_settings, chat_store, fake_ollama, monkeypatch):
+    local = fake_ollama(chunks=ANSWER, installed=["ornith:35b"])
+    online = fake_ollama(chat_status=429, chat_error="Resource has been exhausted (e.g. check quota).", installed=["gemini-test-flash"])
+    monkeypatch.setenv("KA_OLLAMA__BASE_URL", local.base_url)
+    monkeypatch.setenv("KA_GEMINI__BASE_URL", online.base_url)
+    monkeypatch.setenv("KA_GEMINI__API_KEY", GEMINI_KEY)
+    client = TestClient(create_app(load_settings(), Searches(), chat_store))
+
+    assert client.post("/api/chat", json={"question": "Q?", "provider": "gemini", "model": "gemini-test-flash"}).status_code == 502
+
+    assert providers_of(client)["gemini"]["blocked"] == {} and providers_of(client)["gemini"]["models"] == ["gemini-test-flash"]
+
+
+def test_when_every_gemini_model_has_no_quota_the_provider_is_unavailable_with_its_own_hint(chat_settings, chat_store, fake_ollama, monkeypatch):
+    client = no_quota_app(chat_settings, chat_store, fake_ollama, monkeypatch, models=("gemini-test-flash",))
+
+    client.post("/api/chat", json={"question": "Q?", "provider": "gemini", "model": "gemini-test-flash"})
+
+    gemini = providers_of(client)["gemini"]
+    assert gemini["available"] is False and "no free quota" in gemini["hint"]
+
+
+def test_the_no_quota_memory_is_in_the_running_server_only(chat_settings, chat_store, fake_ollama, monkeypatch):
+    """No file is written, and a new server (a restart) knows nothing until a question fails again."""
+    client = no_quota_app(chat_settings, chat_store, fake_ollama, monkeypatch)
+    client.post("/api/chat", json={"question": "Q?", "provider": "gemini", "model": "gemini-test-flash"})
+    assert list(providers_of(client)["gemini"]["blocked"]) == ["gemini-test-flash"]
+
+    assert not list(chat_settings.gemini.models_cache.parent.glob("*quota*"))  # nothing on disk
+    restarted = TestClient(create_app(load_settings(), Searches(), chat_store))
+    assert providers_of(restarted)["gemini"]["blocked"] == {}
+
+
+def test_an_unknown_provider_in_a_question_is_refused(api):
+    client, searches, _, _ = api
+
+    reply = client.post("/api/chat", json={"question": "Q?", "provider": "skynet"})
+
+    assert reply.status_code == 422 and searches.calls == []
 
 
 def test_health_lists_every_check_and_is_ok_only_if_all_are(api, monkeypatch):
@@ -517,7 +697,7 @@ def test_an_unbuilt_ui_gives_a_page_that_says_how_to_build_it(api, tmp_path, mon
 
 def test_the_api_routes_win_over_the_ui(api, tmp_path, monkeypatch):
     client = with_ui(api, tmp_path, monkeypatch, built=True)
-    assert client.get("/api/models").json()["models"] == ["flint:40b", "ornith:35b"]
+    assert providers_of(client)["ollama"]["models"] == ["flint:40b", "ornith:35b"]
     assert client.get("/api/chats/999").status_code == 404
     assert client.get("/docs").status_code == 200
 

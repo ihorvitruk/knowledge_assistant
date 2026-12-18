@@ -30,6 +30,14 @@ class LLMError(Exception):
     """The model could not be reached or refused the request; the text says what to do."""
 
 
+class NoFreeQuota(LLMError):
+    """The provider has no free quota at all for this model (Google's 429 with `limit: 0`); waiting will not help."""
+
+    def __init__(self, message: str, model: str):
+        super().__init__(message)
+        self.model = model
+
+
 @dataclass(frozen=True)
 class LoadedModel:
     size_bytes: int
@@ -71,6 +79,8 @@ class Provider:
             message = error_text(error)
             explained = self.explain_status(error.status_code, message, model)
             if explained:
+                if self.is_no_quota(error.status_code, message):
+                    raise NoFreeQuota(self.scrub(explained), model) from error
                 raise LLMError(self.scrub(explained)) from error
             if error.status_code == 404 and "model" in message.lower() and "not found" in message.lower():
                 raise LLMError(self.model_missing(model)) from error
@@ -86,6 +96,10 @@ class Provider:
     def explain_status(self, status: int, message: str, model: str) -> str | None:
         """A provider's own plain words for an HTTP error; None leaves the generic text."""
         return None
+
+    def is_no_quota(self, status: int, message: str) -> bool:
+        """Whether this error says the model has no quota at all (not a limit that passes)."""
+        return False
 
     def reasoning_effort(self, thinking: str | None) -> str | None:
         """The `reasoning_effort` value to send for the asked thinking level (a provider may not accept every level)."""
@@ -225,6 +239,9 @@ class GeminiProvider(Provider):
         # Gemini 3 and newer cannot switch thinking off, and "none" is refused there; "low" is the lowest level they all accept.
         return "low" if thinking == "none" else thinking
 
+    def is_no_quota(self, status: int, message: str) -> bool:
+        return status == 429 and "limit: 0" in message
+
     def explain_status(self, status: int, message: str, model: str) -> str | None:
         if status in (400, 401, 403) and ("api key" in message.lower() or status in (401, 403)):
             return (
@@ -235,6 +252,12 @@ class GeminiProvider(Provider):
             return (
                 f"Google AI Studio could not answer ({status}): {message.rstrip('.')}. The call was not retried. "
                 "This is on Google's side and often passes in a minute; ask again, or choose another model."
+            )
+        if self.is_no_quota(status, message):
+            # Google reports a free-tier limit of 0 for a model that has no free quota at all (a new or preview model): not a burst.
+            return (
+                f"Google AI Studio has no free quota for the model '{model}' (429, limit: 0). Waiting will not help. "
+                "Choose another model, or use a paid project."
             )
         if status == 429:
             return (
@@ -336,3 +359,60 @@ def custom_provider(settings: Settings, base_url: str, api_key: str | None = Non
         label="the judge's server",
     )
 
+
+
+# --- what the model picker shows (story 9.3) ---------------------------------------
+
+# How the picker names a provider and whether its models are online. Static, so an unavailable provider can still be drawn.
+PROVIDER_FACTS = {"ollama": ("Ollama (this computer)", False), "gemini": ("Google AI Studio (Gemini)", True)}
+
+
+@dataclass(frozen=True)
+class ProviderStatus:
+    """One provider as the picker shows it: can it answer now, which models it has, and, if not, what to do."""
+
+    name: str
+    label: str
+    online: bool
+    available: bool
+    models: list[str]
+    hint: str = ""
+    blocked: dict[str, str] = field(default_factory=dict)  # models listed but known to have no free quota: name -> why
+
+
+NO_QUOTA_HINT = "No free quota for this model (Google answered 429 with limit: 0), so a question to it fails. Choose another model, or use a paid project."
+
+
+def provider_status(settings: Settings, name: str, no_quota: frozenset[str] | set[str] = frozenset()) -> ProviderStatus:
+    """Ask a provider what it can do now. Never raises: a provider that cannot answer is `available=False` with a hint in plain words.
+
+    `no_quota` are models that answered "no free quota" since the server started (Google's list does not say it); they are listed as `blocked`.
+    """
+    label, online = PROVIDER_FACTS[name]
+
+    def unavailable(hint: str) -> ProviderStatus:
+        return ProviderStatus(name, label, online, False, [], hint)
+
+    try:
+        provider = get_provider(settings, name)  # no key: the error says which key goes in which file
+        provider_models = models = provider.list_models()
+    except LLMError as error:
+        if name == "ollama":
+            return unavailable(f"Ollama is not running at {settings.ollama.base_url}. Open the Ollama app or run: ollama serve")
+        text = str(error)
+        return unavailable(text[:1].upper() + text[1:])
+    if not models:
+        if name == "ollama":
+            return unavailable("Ollama is running but has no models. Install one, for example: ollama pull <model name>")
+        return unavailable(f"{label} lists no text models for this key.")
+    blocked = {model: NO_QUOTA_HINT for model in no_quota} if name == "gemini" else {}
+    models = [model for model in models if model not in blocked]
+    blocked = {model: hint for model, hint in blocked.items() if model in provider_models}
+    if not models:
+        return unavailable(f"Every listed model of {label} has no free quota right now. Use a paid project, or the local model.")
+    return ProviderStatus(name, label, online, True, models, "", blocked)
+
+
+def provider_statuses(settings: Settings, no_quota: frozenset[str] | set[str] = frozenset()) -> list[ProviderStatus]:
+    """Every provider the code knows, in the order of `PROVIDERS`."""
+    return [provider_status(settings, name, no_quota) for name in PROVIDERS]

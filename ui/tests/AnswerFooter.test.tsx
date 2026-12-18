@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup } from "@testing-library/react";
-import { AnswerWithSources } from "../src/AnswerFooter";
+import { AnswerWithSources, providerNote } from "../src/AnswerFooter";
 import { AnswerText } from "../src/AnswerText";
 import { answer } from "./fixtures";
 
@@ -107,5 +107,16 @@ describe("details panel", () => {
     await userEvent.click(screen.getByRole("button", { name: "Details" }));
     expect(screen.getByText(/the model alone/)).toBeTruthy();
     expect(screen.queryByText("Passages given to the model")).toBeNull();
+  });
+});
+
+describe("providerNote", () => {
+  const withProvider = (provider?: unknown) => ({ ...answer(), details: provider === undefined ? {} : { provider } });
+  it("names the provider and marks an online one", () => {
+    expect(providerNote(withProvider("gemini"))).toBe(" (Google AI Studio, online)");
+    expect(providerNote(withProvider("ollama"))).toBe(" (Ollama)");
+  });
+  it("says nothing for an answer saved before the provider was recorded", () => {
+    expect(providerNote(withProvider())).toBe("");
   });
 });

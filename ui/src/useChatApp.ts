@@ -2,7 +2,8 @@
 // assistant-ui only draws it (App.tsx gives these values to its external-store runtime).
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as api from "./api";
-import type { Chat, ChatSummary, Models, ServerMessage } from "./api";
+import type { Chat, ChatSummary, Choice, Models, ServerMessage } from "./api";
+import { effectiveChoice } from "./models";
 import type { Turn } from "./thread";
 
 export type ChatApp = ReturnType<typeof useChatApp>;
@@ -13,10 +14,13 @@ export function useChatApp() {
   const [saved, setSaved] = useState<ServerMessage[]>([]);
   const [turn, setTurn] = useState<Turn | null>(null);
   const [models, setModels] = useState<Models | null>(null);
-  const [model, setModel] = useState<string | null>(null); // null = the server's default
+  const [choice, setChoice] = useState<Choice | null>(null); // null = the configured default
   const [loadError, setLoadError] = useState<string | null>(null);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const running = turn?.state === "waiting";
+  // What the next question goes to. null with a model list = nothing can answer (or the default is down and none is chosen yet): the question is not sent.
+  const selected = models ? effectiveChoice(models, choice) : null;
+  const canAsk = models === null || selected !== null; // without a list the server's default answers, as before step 25
   const controller = useRef<AbortController | null>(null);
 
   const refreshChats = useCallback(async () => {
@@ -52,13 +56,13 @@ export function useChatApp() {
 
   const send = useCallback(
     async (question: string) => {
-      if (running) return;
+      if (running || !canAsk) return;
       const abort = new AbortController();
       controller.current = abort;
       setTurn({ state: "waiting", question });
       setStartedAt(Date.now());
       try {
-        const reply = await api.ask(question, chatId, model, abort.signal);
+        const reply = await api.ask(question, chatId, selected, abort.signal);
         if (controller.current !== abort) return;
         setSaved((before) => [...before, reply.question, reply.answer]);
         setChatId(reply.chat_id);
@@ -70,10 +74,12 @@ export function useChatApp() {
         else {
           const busy = error instanceof api.ApiError && error.kind === "busy";
           setTurn({ state: "failed", question, error: error instanceof Error ? error.message : String(error), busy });
+          // A failure may have changed what can be chosen (a model with no free quota is greyed out from now on): read the list again.
+          if (!busy) api.listModels().then(setModels, () => undefined);
         }
       }
     },
-    [chatId, model, running, refreshChats],
+    [chatId, selected?.provider, selected?.model, canAsk, running, refreshChats],
   );
 
   const stop = useCallback(() => controller.current?.abort(), []);
@@ -87,5 +93,5 @@ export function useChatApp() {
     [chatId, open, refreshChats],
   );
 
-  return { chats, chatId, saved, turn, running, startedAt, models, model, setModel, loadError, open, send, stop, remove };
+  return { chats, chatId, saved, turn, running, startedAt, models, choice, selected, canAsk, setChoice, loadError, open, send, stop, remove };
 }

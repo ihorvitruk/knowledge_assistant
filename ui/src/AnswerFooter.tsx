@@ -71,6 +71,15 @@ type FooterProps = {
   pointed: { number: number; times: number } | null;
 };
 
+/** ` (Google AI Studio, online)` or ` (Ollama)`: the provider an answer came from, as the server saved it in the details. Nothing for answers saved before step 24. */
+export function providerNote(answer: AnswerInfo): string {
+  const name = answer.details?.provider;
+  if (typeof name !== "string") return "";
+  const label = PROVIDER_NAMES[name] ?? name;
+  return ` (${label}${name === "gemini" ? ", online" : ""})`;
+}
+const PROVIDER_NAMES: Record<string, string> = { ollama: "Ollama", gemini: "Google AI Studio" };
+
 /** Under each answer: the model and the time, the sources it cites, the details panel, and the rating (step 20). */
 export function AnswerFooter({ answer, messageId, rating, sourcesOpen, setSourcesOpen, shown, toggleShown, pointed }: FooterProps) {
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -81,6 +90,7 @@ export function AnswerFooter({ answer, messageId, rating, sourcesOpen, setSource
       <div className="footer-line">
         <span>
           Answered by {answer.model}
+          {providerNote(answer)}
           {seconds !== null && ` in ${formatSeconds(seconds)}`}
         </span>
         {sources.length > 0 && (

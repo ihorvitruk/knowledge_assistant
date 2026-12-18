@@ -19,14 +19,14 @@ describe("errorText", () => {
 });
 
 describe("requests", () => {
-  it("sends the question with the chat, the model and the abort signal", async () => {
+  it("sends the question with the chat, the provider, the model and the abort signal", async () => {
     const fetcher = vi.fn().mockResolvedValue(reply(200, { chat_id: 3 }));
     vi.stubGlobal("fetch", fetcher);
     const controller = new AbortController();
-    await ask("Why?", 3, "m", controller.signal);
+    await ask("Why?", 3, { provider: "gemini", model: "m" }, controller.signal);
     const [path, init] = fetcher.mock.calls[0]!;
     expect(path).toBe("/api/chat");
-    expect(JSON.parse(init.body)).toEqual({ question: "Why?", chat_id: 3, model: "m" });
+    expect(JSON.parse(init.body)).toEqual({ question: "Why?", chat_id: 3, provider: "gemini", model: "m" });
     expect(init.signal).toBe(controller.signal);
   });
 

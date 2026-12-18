@@ -32,7 +32,11 @@ export type ServerMessage = {
 export type ChatSummary = { id: number; title: string; created_at: string; updated_at: string; messages: number };
 export type Chat = { id: number; title: string; messages: ServerMessage[] };
 export type ChatReply = { chat_id: number; title: string; question: ServerMessage; answer: ServerMessage };
-export type Models = { default: string; models: string[] };
+/** One provider as the picker shows it (story 9.3): `blocked` are listed models that cannot be chosen (no free quota), with why; `online` means the question and the passages go to it; `hint` says what to do when it is not `available`. */
+export type ProviderInfo = { name: string; label: string; online: boolean; available: boolean; models: string[]; hint: string; blocked?: Record<string, string> };
+export type Models = { default_provider: string; default_model: string; providers: ProviderInfo[] };
+/** A model is named by its provider and its own name. */
+export type Choice = { provider: string; model: string };
 
 /** What went wrong, in words for the person: `kind` tells the screen how to show it. */
 export class ApiError extends Error {
@@ -94,11 +98,11 @@ export async function ratingGuide(): Promise<string> {
 }
 
 /** One question. `signal` is the Stop button: aborting it makes the server stop the model too. */
-export const ask = (question: string, chatId: number | null, model: string | null, signal: AbortSignal) =>
+export const ask = (question: string, chatId: number | null, choice: Choice | null, signal: AbortSignal) =>
   request<ChatReply>("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question, chat_id: chatId, model }),
+    body: JSON.stringify({ question, chat_id: chatId, provider: choice?.provider ?? null, model: choice?.model ?? null }),
     signal,
   });
 

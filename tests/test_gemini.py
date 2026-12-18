@@ -135,6 +135,19 @@ def test_a_used_up_quota_or_rate_limit_is_explained_and_not_retried(fake_ollama)
     assert len(fake.requests) == 1  # no silent retry
 
 
+def test_a_model_with_no_free_quota_at_all_says_so_instead_of_asking_to_wait(fake_ollama):
+    """`limit: 0` in Google's 429 is not a burst: this model has no free tier, and waiting will not help."""
+    detail = "Quota exceeded for metric: generate_content_free_tier_input_token_count, limit: 0, model: gemini-test-flash"
+    fake = fake_ollama(chat_status=429, chat_body=json.dumps([{"error": {"code": 429, "message": detail}}]))
+
+    with pytest.raises(LLMError) as raised:
+        stream_chat(gemini_settings(fake.base_url), [{"role": "user", "content": "hi"}])
+
+    message = str(raised.value)
+    assert "no free quota" in message and "Waiting will not help" in message and "gemini-test-flash" in message
+    assert len(fake.requests) == 1
+
+
 def test_google_errors_come_as_a_list_and_the_overload_is_explained_and_not_retried(fake_ollama):
     body = json.dumps([{"error": {"code": 503, "message": "This model is currently experiencing high demand.", "status": "UNAVAILABLE"}}])
     fake = fake_ollama(chat_status=503, chat_body=body)

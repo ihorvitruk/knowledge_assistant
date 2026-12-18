@@ -687,7 +687,7 @@ def find_in_wiki(question: str, keywords: str | None, top: int, full: bool) -> i
 def _load_search(settings: Settings):
     """Load the models and open the services once. Returns (search, seconds to load) or None after printing why it failed.
 
-    `search(question, top, keywords)` is the search of books and Wikipedia ranked by the reranker (ADR 0005);
+    `search(question, top, keywords, llm=None)` is the search of books and Wikipedia ranked by the reranker (ADR 0005);
     it raises `SearchFailed` when neither source can be searched. The eval loads once and asks many times.
     """
     config = settings.search
@@ -719,7 +719,7 @@ def _load_search(settings: Settings):
     qdrant = Qdrant(settings.services.qdrant_url, settings.index.collection)
     kiwix = Kiwix(settings.services.kiwix_url)
 
-    def search(question: str, top: int, keywords: str | None = None) -> Combined:
+    def search(question: str, top: int, keywords: str | None = None, llm=None) -> Combined:
         def find_books():
             return search_books(
                 qdrant,
@@ -738,7 +738,7 @@ def _load_search(settings: Settings):
             question,
             top=top,
             find_books=find_books,
-            find_keywords=lambda: _wiki_keywords(settings, question, keywords),
+            find_keywords=lambda: _wiki_keywords(settings if llm is None else settings.model_copy(update={"llm": llm}), question, keywords),
             find_wiki=find_wiki,
             rerank=reranker.score,
         )

@@ -14,6 +14,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 import type { AnswerInfo, Rating } from "./api";
 import { AnswerWithSources } from "./AnswerFooter";
 import { AnswerText } from "./AnswerText";
+import { ModelPicker } from "./ModelPicker";
 import { formatSeconds, toThreadMessages } from "./thread";
 import { useTheme } from "./theme";
 import { useChatApp, type ChatApp } from "./useChatApp";
@@ -88,42 +89,37 @@ function ChatItem() {
 }
 
 function Header() {
-  const { models, model, setModel, running } = useApp();
-  const chosen = model ?? models?.default ?? "";
+  const { models, choice, setChoice, running } = useApp();
   const { theme, toggle } = useTheme();
   return (
     <header className="header">
-      <h1>Knowledge Assistant</h1>
-      <button className="theme-toggle" onClick={toggle} aria-label="Switch theme" title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}>
-        {theme === "dark" ? "☀ Light" : "☾ Dark"}
-      </button>
-      {models && (
-        <label className="model-picker">
-          Model
-          <select value={chosen} disabled={running} onChange={(event) => setModel(event.target.value)}>
-            {!models.models.includes(models.default) && <option value={models.default}>{models.default}</option>}
-            {models.models.map((name) => (
-              <option key={name} value={name}>
-                {name}
-                {name === models.default ? " (default)" : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
+        <h1>Knowledge Assistant</h1>
+        <button className="theme-toggle" onClick={toggle} aria-label="Switch theme" title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}>
+          {theme === "dark" ? "☀ Light" : "☾ Dark"}
+        </button>
+        {models && <ModelPicker models={models} choice={choice} disabled={running} onChoose={setChoice} />}
     </header>
   );
 }
 
 function Chat() {
+  const { models } = useApp();
+  const nothing = models !== null && !models.providers.some((p) => p.available);
   return (
     <ThreadPrimitive.Root className="thread">
       <ThreadPrimitive.Viewport className="viewport">
         <ThreadPrimitive.Empty>
-          <div className="empty">
-            <h2>Ask your books and Wikipedia</h2>
-            <p>Answers come from your library and offline Wikipedia, with the sources they used. They take one to two minutes.</p>
-          </div>
+          {nothing ? (
+            <div className="empty">
+              <h2>No model can answer right now</h2>
+              <p>Your earlier chats are still here to read and rate. Open the model list (top right) to see why each provider is not available.</p>
+            </div>
+          ) : (
+            <div className="empty">
+              <h2>Ask your books and Wikipedia</h2>
+              <p>Answers come from your library and offline Wikipedia, with the sources they used. They take one to two minutes.</p>
+            </div>
+          )}
         </ThreadPrimitive.Empty>
         <ThreadPrimitive.Messages>
           {() => (
@@ -193,14 +189,17 @@ function TurnProblem() {
 }
 
 function Composer() {
+  const { canAsk, models } = useApp();
+  const none = models !== null && !models.providers.some((p) => p.available);
+  const placeholder = canAsk ? "Ask a question…" : none ? "No model can answer: open the model list to see why" : "Choose an available model above to ask";
   return (
     <ComposerPrimitive.Root className="composer">
-      <ComposerPrimitive.Input className="composer-input" rows={1} placeholder="Ask a question…" aria-label="Question" />
+      <ComposerPrimitive.Input className="composer-input" rows={1} placeholder={placeholder} aria-label="Question" disabled={!canAsk} />
       <AuiIf condition={(s) => s.thread.isRunning}>
         <ComposerPrimitive.Cancel className="stop">Stop</ComposerPrimitive.Cancel>
       </AuiIf>
       <AuiIf condition={(s) => !s.thread.isRunning}>
-        <ComposerPrimitive.Send className="send">Send</ComposerPrimitive.Send>
+        <ComposerPrimitive.Send className="send" disabled={!canAsk}>Send</ComposerPrimitive.Send>
       </AuiIf>
     </ComposerPrimitive.Root>
   );

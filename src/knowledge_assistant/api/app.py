@@ -23,10 +23,11 @@ from knowledge_assistant.api import schemas
 from knowledge_assistant.chats.store import ChatStore, ChatStoreError
 from knowledge_assistant.checks import run_checks
 from knowledge_assistant.config import Settings
-from knowledge_assistant.llm import LLMError, astream_chat, list_models
+from knowledge_assistant.llm import LLMError, astream_chat
+from knowledge_assistant.providers import NoFreeQuota, get_provider, provider_statuses
 from knowledge_assistant.search import Combined, SearchFailed
 
-Search = Callable[[str, int, str | None], Combined]  # (question, top, keywords) -> the ranked passages
+Search = Callable[..., Combined]  # (question, top, keywords, llm=None) -> the ranked passages; `llm` names the model the question goes to
 DISCONNECT_POLL_SECONDS = 0.25
 BUSY_GRACE_SECONDS = 2.0  # a question right after a Stop may arrive before the server has seen the Stop
 STATUS_CLIENT_CLOSED = 499  # nobody reads this one: the client is gone (nginx's name for it)
@@ -35,6 +36,7 @@ STATUS_CLIENT_CLOSED = 499  # nobody reads this one: the client is gone (nginx's
 def create_app(settings: Settings, search: Search, store: ChatStore, busy_grace_seconds: float = BUSY_GRACE_SECONDS) -> FastAPI:
     app = FastAPI(title="Knowledge Assistant", description="Answers from the books and offline Wikipedia, with sources.")
     state = {"busy": False}
+    no_quota: set[str] = set()  # models that said "no free quota"; kept in memory until the server stops (Google's list cannot say it)
 
     def stored(call, *args):
         """A call into the chat store, as plain words when it fails."""
@@ -55,7 +57,7 @@ def create_app(settings: Settings, search: Search, store: ChatStore, busy_grace_
             raise HTTPException(429, "another question is being answered; wait for it or stop it")
         state["busy"] = True
         try:
-            work = asyncio.create_task(_answer(settings, search, body))
+            work = asyncio.create_task(_answer(settings, search, body, no_quota))
             answered = await _until_the_client_leaves(request, work)
             if answered is None:
                 return Response(status_code=STATUS_CLIENT_CLOSED)
@@ -121,10 +123,12 @@ def create_app(settings: Settings, search: Search, store: ChatStore, busy_grace_
 
     @app.get("/api/models", response_model=schemas.ModelsOut)
     def models():
-        try:
-            return schemas.ModelsOut(default=settings.llm.answer_model, models=list_models(settings))
-        except LLMError as error:
-            raise HTTPException(502, str(error)) from error
+        """Every provider and its models. Never fails: a provider that cannot answer is listed as unavailable, with a hint."""
+        return schemas.ModelsOut(
+            default_provider=settings.llm.provider,
+            default_model=settings.llm.answer_model,
+            providers=[schemas.ProviderOut(**vars(status)) for status in provider_statuses(settings, no_quota)],
+        )
 
     @app.get("/api/health", response_model=schemas.HealthOut)
     def health():
@@ -167,23 +171,35 @@ def _serve_the_ui(app: FastAPI, ui_dir) -> None:
         return FileResponse(page) if page.is_file() else HTMLResponse(UI_NOT_BUILT)
 
 
-async def _answer(settings: Settings, search: Search, body: schemas.ChatRequest) -> answer_steps.Answered:
+async def _answer(settings: Settings, search: Search, body: schemas.ChatRequest, no_quota: set[str]) -> answer_steps.Answered:
     """Search, then write the answer. The search runs in a thread and cannot be interrupted; the model can."""
+    provider = body.provider or settings.llm.provider
     model = body.model or settings.llm.answer_model
-    writer = settings.model_copy(update={"llm": settings.llm.model_copy(update={"answer_model": model})})
+    changes = {"provider": provider, "answer_model": model}
+    if provider != settings.llm.provider and settings.llm.keywords_provider is None:
+        changes["keywords_model"] = None  # the keywords go where the answer goes (so a local choice sends nothing online): to the same model
+    llm = settings.llm.model_copy(update=changes)
+    writer = settings.model_copy(update={"llm": llm})
+    try:
+        get_provider(writer)  # a provider without a key is refused now, not after the search
+    except LLMError as error:
+        raise HTTPException(502, str(error)) from error
     top = body.top or settings.search.top
     # One trace for the whole question, like `ask` (step 14).
     with tracing.span("ask", input=body.question, trace_name="ask", tags=["ask", "rag"], environment="chat") as step:
         try:
-            found = await asyncio.to_thread(search, body.question, top, None)
+            found = await asyncio.to_thread(search, body.question, top, None, llm)
         except SearchFailed as error:
             raise HTTPException(502, str(error)) from error
         prompt = answer_steps.prepare(body.question, found)
         try:
             generation = await astream_chat(writer, prompt.messages, thinking=body.thinking)
+        except NoFreeQuota as error:
+            no_quota.add(error.model)  # the picker greys this model out from now on
+            raise HTTPException(502, str(error)) from error
         except LLMError as error:
             raise HTTPException(502, str(error)) from error
-        answered = answer_steps.finish(settings.llm.provider, model, found, prompt, generation, step.trace_id)
+        answered = answer_steps.finish(provider, model, found, prompt, generation, step.trace_id)
         step.output(answered.text)
         step.metadata(cited=answered.citations.cited, unknown_citations=answered.citations.unknown, keywords=found.keywords)
         return answered

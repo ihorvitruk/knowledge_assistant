@@ -5,15 +5,25 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from knowledge_assistant.config import PROVIDERS
+
 
 class ChatRequest(BaseModel):
     """`POST /api/chat`: one question, into a new chat or into the chat `chat_id`."""
 
     question: str
     chat_id: int | None = Field(None, description="add to this chat; a new chat is made if left out")
-    model: str | None = Field(None, description="the Ollama model that writes the answer; the config's if left out")
+    provider: str | None = Field(None, description="the provider of the model (`ollama` or `gemini`); the config's if left out")
+    model: str | None = Field(None, description="the model that writes the answer; the config's if left out")
     thinking: Literal["none", "low", "medium", "high"] | None = Field(None, description="the model's thinking level; its default if left out")
     top: int | None = Field(None, ge=1, description="passages given to the model; the config's if left out")
+
+    @field_validator("provider")
+    @classmethod
+    def known_provider(cls, value: str | None) -> str | None:
+        if value is not None and value not in PROVIDERS:
+            raise ValueError(f"unknown provider '{value}'; the providers are: {', '.join(PROVIDERS)}")
+        return value
 
     @field_validator("question")
     @classmethod
@@ -101,9 +111,22 @@ class ChatReply(BaseModel):
     answer: MessageOut
 
 
-class ModelsOut(BaseModel):
-    default: str
+class ProviderOut(BaseModel):
+    name: str
+    label: str
+    online: bool = Field(description="the question and the found passages go to this provider")
+    available: bool
     models: list[str]
+    hint: str = Field("", description="when the provider is not available: what to do about it")
+    blocked: dict[str, str] = Field(default_factory=dict, description="models that are listed but cannot be chosen (no free quota): name -> why")
+
+
+class ModelsOut(BaseModel):
+    """The picker's data: every provider with its models, and the configured default (it may be unavailable)."""
+
+    default_provider: str
+    default_model: str
+    providers: list[ProviderOut]
 
 
 class CheckOut(BaseModel):

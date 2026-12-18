@@ -23,9 +23,14 @@ function server(routes: Record<string, (init?: RequestInit) => Promise<Response>
 const hangUntilAborted = (init?: RequestInit) =>
   new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))));
 
+const provider = (name: string, available: boolean, models: string[], online = false) => ({
+  name, label: name === "gemini" ? "Google AI Studio (Gemini)" : "Ollama (this computer)", online, available, models, hint: available ? "" : `${name} is not available`,
+});
+const modelsBody = (providers: unknown[] = [provider("ollama", true, ["m1", "m2"]), provider("gemini", true, ["g1"], true)]) => ({ default_provider: "ollama", default_model: "m1", providers });
+
 const base = {
   "GET /api/chats": () => json(200, [summary(1, "First")]),
-  "GET /api/models": () => json(200, { default: "m1", models: ["m1", "m2"] }),
+  "GET /api/models": () => json(200, modelsBody()),
 };
 
 beforeEach(() => vi.useRealTimers());
@@ -36,7 +41,8 @@ describe("useChatApp", () => {
     server(base);
     const { result } = renderHook(() => useChatApp());
     await waitFor(() => expect(result.current.chats).toHaveLength(1));
-    await waitFor(() => expect(result.current.models?.default).toBe("m1"));
+    await waitFor(() => expect(result.current.models?.default_model).toBe("m1"));
+    expect(result.current.selected).toEqual({ provider: "ollama", model: "m1" }); // the configured default
   });
 
   it("shows the question as waiting, then adds the saved question and answer and refreshes the list", async () => {
@@ -54,13 +60,60 @@ describe("useChatApp", () => {
     expect(result.current.chatId).toBe(7);
   });
 
-  it("sends the chat id and the chosen model", async () => {
+  it("sends the chat id, the provider and the chosen model", async () => {
     const bodies: unknown[] = [];
     server({ ...base, "POST /api/chat": (init) => (bodies.push(JSON.parse(String(init!.body))), json(502, { detail: "x" })) });
     const { result } = renderHook(() => useChatApp());
-    act(() => result.current.setModel("m2"));
+    await waitFor(() => expect(result.current.models).not.toBeNull());
+    act(() => result.current.setChoice({ provider: "gemini", model: "g1" }));
     await act(async () => result.current.send("Q"));
-    expect(bodies).toEqual([{ question: "Q", chat_id: null, model: "m2" }]);
+    expect(bodies).toEqual([{ question: "Q", chat_id: null, provider: "gemini", model: "g1" }]);
+  });
+
+  it("after a failed question the model list is read again, so a model that just proved to have no quota is greyed out and unselected", async () => {
+    let blocked = false;
+    server({
+      ...base,
+      "GET /api/models": () => json(200, modelsBody([provider("ollama", true, ["m1"]), { ...provider("gemini", true, blocked ? [] : ["g1"], true), blocked: blocked ? { g1: "No free quota" } : {} }])),
+      "POST /api/chat": () => ((blocked = true), json(502, { detail: "no free quota" })),
+    });
+    const { result } = renderHook(() => useChatApp());
+    await waitFor(() => expect(result.current.models).not.toBeNull());
+    act(() => result.current.setChoice({ provider: "gemini", model: "g1" }));
+    expect(result.current.selected).toEqual({ provider: "gemini", model: "g1" });
+    await act(async () => result.current.send("Q"));
+    await waitFor(() => expect(result.current.models?.providers[1]?.blocked).toEqual({ g1: "No free quota" }));
+    expect(result.current.selected).toEqual({ provider: "ollama", model: "m1" }); // the choice is dropped: back to the default
+  });
+
+  it("without a model list (the route failed) it still asks, and the server's default answers", async () => {
+    const bodies: unknown[] = [];
+    server({ ...base, "GET /api/models": () => json(500, { detail: "x" }), "POST /api/chat": (init) => (bodies.push(JSON.parse(String(init!.body))), json(502, { detail: "x" })) });
+    const { result } = renderHook(() => useChatApp());
+    await act(async () => result.current.send("Q"));
+    expect(bodies).toEqual([{ question: "Q", chat_id: null, provider: null, model: null }]);
+  });
+
+  it("with the local provider down and no choice made, nothing is selected and no question is sent", async () => {
+    const calls = server({ ...base, "GET /api/models": () => json(200, modelsBody([provider("ollama", false, []), provider("gemini", true, ["g1"], true)])) });
+    const { result } = renderHook(() => useChatApp());
+    await waitFor(() => expect(result.current.models).not.toBeNull());
+    expect(result.current.selected).toBeNull();
+    expect(result.current.canAsk).toBe(false);
+    await act(async () => result.current.send("Q"));
+    expect(calls).not.toContain("POST /api/chat");
+    act(() => result.current.setChoice({ provider: "gemini", model: "g1" })); // a conscious choice of the online model
+    expect(result.current.canAsk).toBe(true);
+  });
+
+  it("with both providers unavailable nothing can be asked", async () => {
+    const calls = server({ ...base, "GET /api/models": () => json(200, modelsBody([provider("ollama", false, []), provider("gemini", false, [], true)])) });
+    const { result } = renderHook(() => useChatApp());
+    await waitFor(() => expect(result.current.models).not.toBeNull());
+    act(() => result.current.setChoice({ provider: "gemini", model: "g1" })); // a stale choice: its provider is gone
+    expect(result.current.canAsk).toBe(false);
+    await act(async () => result.current.send("Q"));
+    expect(calls).not.toContain("POST /api/chat");
   });
 
   it("Stop leaves a 'stopped' turn and saves nothing", async () => {
@@ -108,7 +161,7 @@ describe("useChatApp", () => {
     let chats = [summary(1, "First")];
     const calls = server({
       "GET /api/chats": () => json(200, chats),
-      "GET /api/models": () => json(200, { default: "m1", models: [] }),
+      "GET /api/models": () => json(200, modelsBody()),
       "GET /api/chats/1": () => json(200, { id: 1, title: "First", messages: [message(1, "question", "Q")] }),
       "DELETE /api/chats/1": () => ((chats = []), json(204)),
     });
