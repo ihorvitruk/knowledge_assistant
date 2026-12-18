@@ -72,6 +72,7 @@ class FakeOllama:
 
     base_url: str  # ends with /v1, like the setting `ollama.base_url`
     requests: list[dict] = field(default_factory=list)  # JSON bodies of chat requests
+    auth_headers: list[str | None] = field(default_factory=list)  # the Authorization header of each POST
 
 
 def chat_chunk(content: str = "", reasoning: str = "") -> dict:
@@ -113,13 +114,13 @@ def fake_ollama():
         server.base_url  # give this to the settings
         server.requests  # what the code under test sent
 
-    `chat_status` and `chat_error` make the chat endpoint fail; `loaded` is the
+    `chat_status` and `chat_error` make the chat endpoint fail (`chat_body` is the raw JSON of the error, to copy a provider's own shape); `loaded` is the
     list of models that `/api/ps` reports; `replies` are the answers to chats that are not
     streamed, one after another (the last one repeats); `installed` are the names `/api/tags` lists.
     """
     servers: list[ThreadingHTTPServer] = []
 
-    def start(*, chunks=(), chat_status=200, chat_error="", loaded=(), replies=(), installed=()) -> FakeOllama:
+    def start(*, chunks=(), chat_status=200, chat_error="", chat_body=None, loaded=(), replies=(), installed=()) -> FakeOllama:
         fake = FakeOllama(base_url="")
         remaining = list(replies)
 
@@ -127,6 +128,7 @@ def fake_ollama():
             def do_POST(self):
                 body = self.rfile.read(int(self.headers["Content-Length"]))
                 fake.requests.append(json.loads(body))
+                fake.auth_headers.append(self.headers.get("Authorization"))
                 if self.path == "/api/generate":  # loading or unloading a model: Ollama reports how long the load took
                     data = json.dumps({"done": True, "load_duration": 4_500_000_000}).encode()
                     self.send_response(200)
@@ -136,7 +138,7 @@ def fake_ollama():
                     self.wfile.write(data)
                     return
                 if chat_status != 200:
-                    data = json.dumps({"error": {"message": chat_error}}).encode()
+                    data = (chat_body or json.dumps({"error": {"message": chat_error}})).encode()
                     self.send_response(chat_status)
                     self.send_header("Content-Type", "application/json")
                     self.send_header("Content-Length", str(len(data)))

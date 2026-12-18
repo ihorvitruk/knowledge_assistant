@@ -75,6 +75,7 @@ def export_record(item: RatedAnswer) -> dict:
         "rated_at": item.rating.updated_at.isoformat(),
         "question": item.question,
         "answer": item.answer,
+        "provider": details.details.get("provider") if details else None,
         "model": details.model if details else None,
         "keywords": details.keywords if details else None,
         "sources": [

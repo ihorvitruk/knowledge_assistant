@@ -5,7 +5,9 @@ all of them. A provider is a name, an address, a key (None when it needs none), 
 for errors. What only some providers can do, like loading a model into memory or saying how much memory it
 takes, is an optional capability: a provider without it answers "unknown" (None) and never raises.
 
-Step 23 has one provider, Ollama. The registry is `get_provider`; a new provider is a new entry in it.
+Two providers so far: Ollama (local, step 23) and Gemini through Google AI Studio (online, step 24). The registry
+is `get_provider`; a new provider is a new entry in it. A key is held in the provider only: it is left out of its
+`repr`, and every error text is scrubbed of it before it is shown.
 """
 
 import json
@@ -13,7 +15,9 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
 
 import openai
 
@@ -40,7 +44,7 @@ class Provider:
 
     name: str
     base_url: str
-    api_key: str
+    api_key: str = field(repr=False)  # never shown: not in repr, not in errors
     timeout_seconds: float
     label: str = "the model server"  # how errors call it
     online: bool = False  # the question and the passages leave the laptop (story 9.3 marks these)
@@ -62,14 +66,30 @@ class Provider:
         try:
             yield
         except openai.APIConnectionError as error:
-            raise LLMError(f"cannot reach {self.label} at {self.base_url}: {str(error).rstrip('.')}. {self.start_hint}") from error
+            raise LLMError(self.scrub(f"cannot reach {self.label} at {self.base_url}: {str(error).rstrip('.')}. {self.start_hint}")) from error
         except openai.APIStatusError as error:
-            message = error.message
+            message = error_text(error)
+            explained = self.explain_status(error.status_code, message, model)
+            if explained:
+                raise LLMError(self.scrub(explained)) from error
             if error.status_code == 404 and "model" in message.lower() and "not found" in message.lower():
                 raise LLMError(self.model_missing(model)) from error
-            raise LLMError(f"{self.label} answered with an error: {message}") from error
+            raise LLMError(self.scrub(f"{self.label} answered with an error: {message}")) from error
         except openai.OpenAIError as error:
-            raise LLMError(f"the answer from {self.label} was cut short: {error}") from error
+            raise LLMError(self.scrub(f"the answer from {self.label} was cut short: {error}")) from error
+
+    def scrub(self, text: str) -> str:
+        """The text without the key, whatever the server echoed back."""
+        # Only an online provider has a real key; the local placeholder key ("ollama") is a word that appears in normal texts.
+        return text.replace(self.api_key, "***") if self.online and self.api_key else text
+
+    def explain_status(self, status: int, message: str, model: str) -> str | None:
+        """A provider's own plain words for an HTTP error; None leaves the generic text."""
+        return None
+
+    def reasoning_effort(self, thinking: str | None) -> str | None:
+        """The `reasoning_effort` value to send for the asked thinking level (a provider may not accept every level)."""
+        return thinking
 
     @property
     def start_hint(self) -> str:
@@ -180,6 +200,103 @@ class OllamaProvider(Provider):
         self._post({"model": model, "prompt": "", "stream": False, "keep_alive": 0})
 
 
+# Words in a model name that mark a model which does not write text. Google's list holds them all together.
+NOT_TEXT_MODELS = ("embedding", "image", "banana", "tts", "transcribe", "live", "omni", "veo", "imagen", "audio", "video", "music", "lyria", "computer-use", "robotics")
+
+
+@dataclass(frozen=True)
+class GeminiProvider(Provider):
+    """Google AI Studio over its OpenAI-compatible endpoint: an online provider with a key, quotas and a model list to filter."""
+
+    label: str = "Google AI Studio"
+    online: bool = True
+    models_cache: Path = Path("library/models-cache.json")
+    models_cache_seconds: float = 24 * 3600.0
+    clock: Callable[[], float] = field(default=time.time, repr=False)  # replaceable so tests can age the cache
+
+    @property
+    def start_hint(self) -> str:
+        return "Check the internet connection and the address in [gemini] base_url."
+
+    def model_missing(self, model: str) -> str:
+        return f"the model '{model}' was not found at Google AI Studio. Pick a name from the model list."
+
+    def reasoning_effort(self, thinking: str | None) -> str | None:
+        # Gemini 3 and newer cannot switch thinking off, and "none" is refused there; "low" is the lowest level they all accept.
+        return "low" if thinking == "none" else thinking
+
+    def explain_status(self, status: int, message: str, model: str) -> str | None:
+        if status in (400, 401, 403) and ("api key" in message.lower() or status in (401, 403)):
+            return (
+                f"Google AI Studio did not accept the key ({status}). Put a valid key from https://aistudio.google.com/apikey "
+                "in secrets.toml, as [gemini] api_key = \"...\", or in the environment variable KA_GEMINI__API_KEY."
+            )
+        if status in (500, 502, 503, 504):
+            return (
+                f"Google AI Studio could not answer ({status}): {message.rstrip('.')}. The call was not retried. "
+                "This is on Google's side and often passes in a minute; ask again, or choose another model."
+            )
+        if status == 429:
+            return (
+                "Google AI Studio refused the request: the free quota or the rate limit is used up (429). "
+                "The call was not retried. Wait a minute and ask again; a limit per day resets at midnight Pacific time. "
+                "Or choose another model, or use a paid project, or the local model (provider = \"ollama\")."
+            )
+        return None
+
+    def list_models(self) -> list[str]:
+        """The text models (the standard `GET /models`, filtered), kept in a file for `[gemini] models_cache_hours`."""
+        cached = self._read_cache()
+        if cached is not None:
+            return cached
+        with self.translate_errors(""):
+            names = sorted({_short_name(model.id) for model in self.client().models.list()})
+        names = [name for name in names if is_text_model(name)]
+        self._write_cache(names)
+        return names
+
+    def _read_cache(self) -> list[str] | None:
+        try:
+            saved = json.loads(self.models_cache.read_text())
+            fresh = self.clock() - float(saved["saved_at"]) < self.models_cache_seconds
+            if saved["base_url"] == self.base_url and fresh and isinstance(saved["models"], list):
+                return [str(name) for name in saved["models"]]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        return None
+
+    def _write_cache(self, names: list[str]) -> None:
+        """The list only: the cache file never holds the key."""
+        try:
+            self.models_cache.parent.mkdir(parents=True, exist_ok=True)
+            self.models_cache.write_text(json.dumps({"saved_at": self.clock(), "base_url": self.base_url, "models": names}, indent=1))
+        except OSError:
+            pass  # a cache that cannot be written only costs one more call
+
+
+def error_text(error: openai.APIStatusError) -> str:
+    """The message of an error answer. Google sends its errors as a list (`[{"error": {...}}]`), which the client cannot read, so it is read here."""
+    body = error.body
+    if isinstance(body, list) and body:
+        body = body[0]
+    if isinstance(body, dict):
+        inner = body.get("error", body)
+        if isinstance(inner, dict) and inner.get("message"):
+            return str(inner["message"])
+    return error.message
+
+
+def _short_name(model_id: str) -> str:
+    """Google's own API names a model `models/<name>`; the chat call wants `<name>`."""
+    return model_id.removeprefix("models/")
+
+
+def is_text_model(name: str) -> bool:
+    """Whether the model writes text: a Gemini or Gemma model without an image, audio, video or embedding word in its name."""
+    lowered = name.lower()
+    return lowered.startswith(("gemini", "gemma")) and not any(word in lowered for word in NOT_TEXT_MODELS)
+
+
 def get_provider(settings: Settings, name: str | None = None) -> Provider:
     """The provider called `name` (the configured default when None), built from the settings."""
     name = name or settings.llm.provider
@@ -190,6 +307,21 @@ def get_provider(settings: Settings, name: str | None = None) -> Provider:
             base_url=ollama.base_url,
             api_key="ollama",  # the client needs a key; Ollama ignores it
             timeout_seconds=ollama.timeout_seconds,
+        )
+    if name == "gemini":
+        gemini = settings.gemini
+        if gemini.api_key is None or not gemini.api_key.get_secret_value().strip():
+            raise LLMError(
+                "no Gemini key. Create one at https://aistudio.google.com/apikey and put it in secrets.toml "
+                "(copy secrets.example.toml), as [gemini] api_key = \"...\", or set the environment variable KA_GEMINI__API_KEY."
+            )
+        return GeminiProvider(
+            name="gemini",
+            base_url=gemini.base_url,
+            api_key=gemini.api_key.get_secret_value().strip(),
+            timeout_seconds=gemini.timeout_seconds,
+            models_cache=gemini.models_cache,
+            models_cache_seconds=gemini.models_cache_hours * 3600.0,
         )
     raise LLMError(f"unknown provider '{name}'; the providers are: {', '.join(PROVIDERS)}")
 

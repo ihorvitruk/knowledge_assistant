@@ -17,7 +17,7 @@ catalog_auto = "library/catalog.auto.json"
 
 [llm]
 # Which provider and model write the answers (ADR 0013). A model is named by provider and model.
-# The providers so far: "ollama" (local).
+# The providers so far: "ollama" (local) and "gemini" (Google AI Studio, online; its key goes in secrets.toml).
 provider = "ollama"
 answer_model = "ornith:35b"
 # The provider and model that turn a question into search keywords; leave them out to use the answer's (step 15).
@@ -108,3 +108,12 @@ title_characters = 60          # a chat is named after its first question, cut t
 host = "127.0.0.1"
 port = 8000
 ui_dir = "ui/dist"  # the built chat UI (plan step 18): `npm run build` in ui/ makes it; `serve` shows it at /
+
+[gemini]
+# Google AI Studio over its OpenAI-compatible endpoint (ADR 0013). The KEY is not here: it goes in secrets.toml
+# (copy secrets.example.toml) or in KA_GEMINI__API_KEY. To use it: [llm] provider = "gemini" and an answer_model from `models`.
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
+timeout_seconds = 120.0
+# The model list is kept in this file for this many hours, so it is not asked for each question.
+models_cache = "library/models-cache.json"
+models_cache_hours = 24.0

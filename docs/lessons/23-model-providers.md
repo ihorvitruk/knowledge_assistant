@@ -125,12 +125,12 @@ records the provider of the answer and of the keywords next to the models.
 
 ## What this does not do
 
-- No second provider: Gemini, its key and `secrets.toml` are step 24. The base `Provider.list_models` (the standard `GET /models`) is tested
-  only against a fake server, because no hosted provider exists yet.
-- The model list is not filtered to text models and not cached; that is also step 24, when a hosted list needs it.
+- No second provider: Gemini, its key and `secrets.toml` are step 24 (done: lesson 24). The base `Provider.list_models` (the standard `GET /models`) is tested
+  only against a fake server until then.
+- The model list is not filtered to text models and not cached; that is also step 24, when a hosted list needs it (done: lesson 24).
 - The API's `model` field and the UI picker still name a model of the default provider; choosing a provider per question is step 25.
 - The eval judge keeps its own `judge_base_url` and `judge_api_key_env` (now a `custom_provider`); step 26 decides what the judge runs on.
-- The saved answer (`answer_details`) names the model but not the provider yet; the trace and `run.json` do.
+- The saved answer (`answer_details`) names the model but not the provider yet; the trace and `run.json` do (the saved answer too since step 24, lesson 24).
 
 ## Check
 

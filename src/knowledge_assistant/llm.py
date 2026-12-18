@@ -137,13 +137,14 @@ class _Reader:
         )
 
 
-def _request(model: str, messages: list[dict], thinking: str | None) -> dict:
+def _request(provider: Provider, model: str, messages: list[dict], thinking: str | None) -> dict:
+    effort = provider.reasoning_effort(thinking)
     return {
         "model": model,
         "messages": messages,
         "stream": True,
         "stream_options": {"include_usage": True},
-        "extra_body": {"reasoning_effort": thinking} if thinking else None,
+        "extra_body": {"reasoning_effort": effort} if effort else None,
     }
 
 
@@ -157,7 +158,7 @@ def _stream_chat(
 ) -> Generation:
     reader = _Reader(on_text, clock)
     with provider.translate_errors(model):
-        for chunk in provider.client().chat.completions.create(**_request(model, messages, thinking)):
+        for chunk in provider.client().chat.completions.create(**_request(provider, model, messages, thinking)):
             reader.feed(chunk)
     return reader.generation()
 
@@ -182,7 +183,7 @@ async def astream_chat(
         reader = _Reader(on_text, clock)
         async with provider.async_client() as client:
             with provider.translate_errors(model):
-                stream = await client.chat.completions.create(**_request(model, messages, thinking))
+                stream = await client.chat.completions.create(**_request(provider, model, messages, thinking))
                 async for chunk in stream:
                     reader.feed(chunk)
         generation = reader.generation()
@@ -229,7 +230,8 @@ def chat_json(
         chosen = get_provider(settings, provider)
     model = model or settings.llm.answer_model
     client = chosen.client()
-    extra_body = {"reasoning_effort": thinking} if thinking else None
+    effort = chosen.reasoning_effort(thinking)
+    extra_body = {"reasoning_effort": effort} if effort else None
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     with tracing.span(trace_name, kind="generation", model=model, input=messages) as step:
         with chosen.translate_errors(model):

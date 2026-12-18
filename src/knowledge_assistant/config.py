@@ -21,6 +21,7 @@ from pydantic_settings import (
 )
 
 CONFIG_FILE = "config.toml"
+SECRETS_FILE = "secrets.toml"  # the keys of the online providers; Git ignores it (step 24)
 
 
 class Section(BaseModel):
@@ -110,7 +111,8 @@ class ServicesSettings(Section):
     postgres_database: str = "knowledge_assistant"
 
 
-PROVIDERS = ("ollama",)  # the model providers the code knows (ADR 0013); step 24 adds the first online one
+PROVIDERS = ("ollama", "gemini")  # the model providers the code knows (ADR 0013)
+GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"  # Google AI Studio, OpenAI-compatible
 
 
 class OllamaSettings(Section):
@@ -129,6 +131,16 @@ class OllamaSettings(Section):
                 if key in data:
                     raise ValueError(f"{key} moved to the [llm] section (ADR 0013): put it there, as {key} = ...")
         return data
+
+
+class GeminiSettings(Section):
+    """The Gemini provider (Google AI Studio). The key is never written in `config.toml`: it goes in `secrets.toml` or `KA_GEMINI__API_KEY`."""
+
+    base_url: str = GEMINI_BASE_URL
+    api_key: SecretStr | None = None
+    timeout_seconds: float = 120.0
+    models_cache: Path = Path("library/models-cache.json")  # the model list kept between runs (a cache; safe to delete)
+    models_cache_hours: float = 24.0
 
 
 class LLMSettings(Section):
@@ -222,6 +234,7 @@ class Settings(BaseSettings):
 
     library: LibrarySettings = Field(default_factory=LibrarySettings)
     ollama: OllamaSettings = Field(default_factory=OllamaSettings)
+    gemini: GeminiSettings = Field(default_factory=GeminiSettings)
     llm: LLMSettings = Field(default_factory=LLMSettings)
     passages: PassageSettings = Field(default_factory=PassageSettings)
     models: ModelsSettings = Field(default_factory=ModelsSettings)
@@ -244,7 +257,13 @@ class Settings(BaseSettings):
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
         # The order of this tuple is the order of priority.
-        return (init_settings, env_settings, TomlConfigSettingsSource(settings_cls))
+        # The keys file comes before config.toml, so a key there is never hidden by an older value in config.toml.
+        return (
+            init_settings,
+            env_settings,
+            TomlConfigSettingsSource(settings_cls, toml_file=SECRETS_FILE),
+            TomlConfigSettingsSource(settings_cls),
+        )
 
 
 def load_settings() -> Settings:

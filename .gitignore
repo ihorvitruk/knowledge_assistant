@@ -31,3 +31,9 @@ evals/runs/
 # Chat UI (step 18): Node packages and the build
 ui/node_modules/
 ui/dist/
+
+# Keys of the online model providers (step 24): secrets.example.toml is the committed template
+secrets.toml
+
+# The provider's model list kept between runs: a cache that is built again when missing
+library/models-cache.json

@@ -183,7 +183,7 @@ async def _answer(settings: Settings, search: Search, body: schemas.ChatRequest)
             generation = await astream_chat(writer, prompt.messages, thinking=body.thinking)
         except LLMError as error:
             raise HTTPException(502, str(error)) from error
-        answered = answer_steps.finish(model, found, prompt, generation, step.trace_id)
+        answered = answer_steps.finish(settings.llm.provider, model, found, prompt, generation, step.trace_id)
         step.output(answered.text)
         step.metadata(cited=answered.citations.cited, unknown_citations=answered.citations.unknown, keywords=found.keywords)
         return answered
