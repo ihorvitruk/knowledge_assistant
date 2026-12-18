@@ -1,30 +1,20 @@
-"""Talking to the language model through the OpenAI-compatible API (ADR 0002).
+"""Talking to the language model through the OpenAI-compatible API (ADR 0002, ADR 0013).
 
-Our code only uses `POST /v1/chat/completions`, the standard OpenAI call, so
-moving from Ollama to another server later is a change of address in the
-config. The one exception is `loaded_model_info`, a diagnostic that asks Ollama
-how much memory the model takes; it is optional and never used to answer.
+Our code only uses `POST /v1/chat/completions`, the standard OpenAI call, so every provider
+(`providers.py`) is read the same way. The provider comes from the settings: `[llm] provider` for the
+answer, `[llm] keywords_provider` for the keywords. What only some providers can do (the memory a model
+takes, loading and unloading it) goes through the provider as an optional capability and answers "unknown"
+where it does not exist.
 """
 
 import json
-import re
 import time
-import urllib.error
-import urllib.request
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 from dataclasses import dataclass
-
-import openai
 
 from knowledge_assistant import tracing
 from knowledge_assistant.config import Settings
-
-DIAGNOSTIC_TIMEOUT_SECONDS = 3
-
-
-class LLMError(Exception):
-    """The model could not be reached or refused the request; the text says what to do."""
+from knowledge_assistant.providers import LLMError, LoadedModel, Provider, custom_provider, get_provider
 
 
 @dataclass(frozen=True)
@@ -52,14 +42,6 @@ class Generation:
         return (tokens - 1) / window
 
 
-@dataclass(frozen=True)
-class LoadedModel:
-    size_bytes: int
-    gpu_bytes: int
-    context_length: int | None
-    runner: str | None
-
-
 def stream_chat(
     settings: Settings,
     messages: list[dict],
@@ -76,17 +58,19 @@ def stream_chat(
     `reasoning_effort` level ("none" turns thinking off); None leaves the
     model's default. `clock` is replaceable so tests can script the time.
     """
-    with tracing.span(trace_name, kind="generation", model=settings.ollama.answer_model, input=messages) as step:
-        generation = _stream_chat(settings, messages, thinking, on_text, clock)
-        _trace_generation(step, generation, thinking)
+    provider, model = get_provider(settings), settings.llm.answer_model
+    with tracing.span(trace_name, kind="generation", model=model, input=messages) as step:
+        generation = _stream_chat(provider, model, messages, thinking, on_text, clock)
+        _trace_generation(step, generation, thinking, provider)
         return generation
 
 
-def _trace_generation(step, generation: Generation, thinking: str | None) -> None:
+def _trace_generation(step, generation: Generation, thinking: str | None, provider: Provider) -> None:
     step.output(generation.text)
     step.usage(prompt_tokens=generation.prompt_tokens, completion_tokens=generation.completion_tokens)
     step.first_token_after(generation.seconds_to_first_token)
     step.metadata(
+        provider=provider.name,
         reasoning_effort=thinking,
         thinking_characters=generation.thinking_characters,
         cached_prompt_tokens=generation.cached_prompt_tokens,
@@ -153,9 +137,9 @@ class _Reader:
         )
 
 
-def _request(settings: Settings, messages: list[dict], thinking: str | None) -> dict:
+def _request(model: str, messages: list[dict], thinking: str | None) -> dict:
     return {
-        "model": settings.ollama.answer_model,
+        "model": model,
         "messages": messages,
         "stream": True,
         "stream_options": {"include_usage": True},
@@ -164,15 +148,16 @@ def _request(settings: Settings, messages: list[dict], thinking: str | None) -> 
 
 
 def _stream_chat(
-    settings: Settings,
+    provider: Provider,
+    model: str,
     messages: list[dict],
     thinking: str | None,
     on_text: Callable[[str], None] | None,
     clock: Callable[[], float],
 ) -> Generation:
     reader = _Reader(on_text, clock)
-    with _translate_errors(settings):
-        for chunk in _client(settings).chat.completions.create(**_request(settings, messages, thinking)):
+    with provider.translate_errors(model):
+        for chunk in provider.client().chat.completions.create(**_request(model, messages, thinking)):
             reader.feed(chunk)
     return reader.generation()
 
@@ -192,54 +177,17 @@ async def astream_chat(
     at any moment, also during the long wait for the first token. A blocking call in a thread cannot do that:
     closing its client from another thread does not wake the thread that waits for the answer (measured).
     """
-    with tracing.span(trace_name, kind="generation", model=settings.ollama.answer_model, input=messages) as step:
+    provider, model = get_provider(settings), settings.llm.answer_model
+    with tracing.span(trace_name, kind="generation", model=model, input=messages) as step:
         reader = _Reader(on_text, clock)
-        async with _async_client(settings) as client:
-            with _translate_errors(settings):
-                stream = await client.chat.completions.create(**_request(settings, messages, thinking))
+        async with provider.async_client() as client:
+            with provider.translate_errors(model):
+                stream = await client.chat.completions.create(**_request(model, messages, thinking))
                 async for chunk in stream:
                     reader.feed(chunk)
         generation = reader.generation()
-        _trace_generation(step, generation, thinking)
+        _trace_generation(step, generation, thinking, provider)
         return generation
-
-
-def _async_client(settings: Settings) -> openai.AsyncOpenAI:
-    ollama = settings.ollama
-    return openai.AsyncOpenAI(base_url=ollama.base_url, api_key="ollama", timeout=ollama.timeout_seconds, max_retries=0)
-
-
-def _client(settings: Settings, base_url: str | None = None, api_key: str | None = None) -> openai.OpenAI:
-    ollama = settings.ollama
-    return openai.OpenAI(
-        base_url=base_url or ollama.base_url,
-        api_key=api_key or "ollama",  # the client needs a key; Ollama ignores it
-        timeout=ollama.timeout_seconds,
-        max_retries=0,  # a retry would hide a problem and distort the timings
-    )
-
-
-@contextmanager
-def _translate_errors(settings: Settings) -> Iterator[None]:
-    """Turn the errors of the OpenAI client into an LLMError that says what to do."""
-    ollama = settings.ollama
-    try:
-        yield
-    except openai.APIConnectionError as error:
-        raise LLMError(
-            f"cannot reach Ollama at {ollama.base_url}: {str(error).rstrip('.')}. "
-            "Is it running? Open the Ollama app or run: ollama serve"
-        ) from error
-    except openai.APIStatusError as error:
-        message = error.message
-        if error.status_code == 404 and "model" in message.lower() and "not found" in message.lower():
-            raise LLMError(
-                f"the model '{ollama.answer_model}' is not installed in Ollama. "
-                f"Get it with: ollama pull {ollama.answer_model}"
-            ) from error
-        raise LLMError(f"Ollama answered with an error: {message}") from error
-    except openai.OpenAIError as error:
-        raise LLMError(f"the answer from Ollama was cut short: {error}") from error
 
 
 def parse_json_object(text: str) -> dict | None:
@@ -261,6 +209,7 @@ def chat_json(
     *,
     thinking: str | None = "none",
     attempts: int = 2,
+    provider: str | None = None,
     model: str | None = None,
     base_url: str | None = None,
     api_key: str | None = None,
@@ -270,17 +219,23 @@ def chat_json(
 
     Ollama's MLX engine cannot force the shape of an answer (structured output is
     "unavailable"), so the prompt asks for JSON and the reply is parsed here; one
-    that is not JSON is asked for again. `model`, `base_url` and `api_key` let the eval's judge be another model,
-    or another OpenAI-compatible server; by default it is the answer model on Ollama.
+    that is not JSON is asked for again. `provider` and `model` choose another provider and model (the keywords
+    role); `base_url` and `api_key` let the eval's judge be a server that is not a configured provider; by
+    default it is the answer model of the default provider.
     """
-    client = _client(settings, base_url, api_key)
+    if base_url:
+        chosen = custom_provider(settings, base_url, api_key)
+    else:
+        chosen = get_provider(settings, provider)
+    model = model or settings.llm.answer_model
+    client = chosen.client()
     extra_body = {"reasoning_effort": thinking} if thinking else None
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
-    with tracing.span(trace_name, kind="generation", model=model or settings.ollama.answer_model, input=messages) as step:
-        with _translate_errors(settings):
+    with tracing.span(trace_name, kind="generation", model=model, input=messages) as step:
+        with chosen.translate_errors(model):
             for attempt in range(1, attempts + 1):
                 response = client.chat.completions.create(
-                    model=model or settings.ollama.answer_model,
+                    model=model,
                     messages=messages,
                     temperature=0,
                     extra_body=extra_body,
@@ -292,7 +247,7 @@ def chat_json(
                 )
                 content = response.choices[0].message.content or ""
                 step.output(content)
-                step.metadata(attempt=attempt, reasoning_effort=thinking)
+                step.metadata(provider=chosen.name, attempt=attempt, reasoning_effort=thinking)
                 data = parse_json_object(content)
                 if data is not None:
                     return data
@@ -300,74 +255,26 @@ def chat_json(
 
 
 def loaded_model_info(settings: Settings) -> LoadedModel | None:
-    """Ask Ollama how much memory the model takes (an Ollama-only call, for diagnostics).
-
-    Returns None when Ollama cannot be asked or the model is not loaded.
-    """
-    root = settings.ollama.base_url.rstrip("/").removesuffix("/v1")
-    wanted = settings.ollama.answer_model
-    names = {wanted, wanted if ":" in wanted else f"{wanted}:latest"}
-    try:
-        with urllib.request.urlopen(f"{root}/api/ps", timeout=DIAGNOSTIC_TIMEOUT_SECONDS) as reply:
-            models = json.load(reply).get("models", [])
-    except (OSError, ValueError, AttributeError):
-        return None
-
-    for model in models:
-        if model.get("name") in names or model.get("model") in names:
-            if "size" not in model:
-                return None
-            return LoadedModel(
-                size_bytes=model["size"],
-                gpu_bytes=model.get("size_vram", 0),
-                context_length=model.get("context_length"),
-                runner=model.get("runner"),
-            )
-    return None
+    """How much memory the answer model takes, if the provider can say (Ollama can); None when it cannot or the model is not loaded."""
+    return get_provider(settings).loaded_model_info(settings.llm.answer_model)
 
 
 def list_models(settings: Settings) -> list[str]:
-    """The names of the models installed in Ollama (its own `/api/tags`, for the model picker of story 4.4).
+    """The names of the models the default provider offers (for the model picker of story 4.4).
 
-    Raises LLMError when Ollama cannot be reached.
+    Raises LLMError when the provider cannot be reached.
     """
-    root = settings.ollama.base_url.rstrip("/").removesuffix("/v1")
-    try:
-        with urllib.request.urlopen(f"{root}/api/tags", timeout=DIAGNOSTIC_TIMEOUT_SECONDS) as reply:
-            models = json.load(reply).get("models", [])
-        return sorted(model["name"] for model in models)
-    except (OSError, ValueError, AttributeError, KeyError, TypeError) as error:
-        raise LLMError(f"cannot list the models of Ollama at {root}: {error}. Is it running? Open the Ollama app or run: ollama serve") from error
+    return get_provider(settings).list_models()
 
 
-def _native_post(settings: Settings, payload: dict) -> dict:
-    """POST to Ollama's own `/api/generate` (not the OpenAI API): used only to load and unload a model for the comparison."""
-    root = settings.ollama.base_url.rstrip("/").removesuffix("/v1")
-    request = urllib.request.Request(
-        f"{root}/api/generate", data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"}
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=settings.ollama.timeout_seconds) as reply:
-            return json.load(reply)
-    except urllib.error.HTTPError as error:
-        raise LLMError(f"Ollama answered {error.code} for the model '{payload['model']}': is it installed? ollama pull {payload['model']}") from error
-    except (OSError, ValueError) as error:
-        raise LLMError(f"cannot reach Ollama at {root}: {error}. Is it running? Open the Ollama app or run: ollama serve") from error
-
-
-def load_model(settings: Settings, model: str, clock: Callable[[], float] = time.perf_counter) -> float:
-    """Load a model into memory with an empty prompt and return the seconds the request took (a few ms if it was loaded).
-
-    The wall time is used because Ollama leaves `load_duration` out of the reply to an empty prompt.
-    """
-    started = clock()
-    _native_post(settings, {"model": model, "prompt": "", "stream": False})
-    return clock() - started
+def load_model(settings: Settings, model: str, clock: Callable[[], float] = time.perf_counter) -> float | None:
+    """Load a model into memory and return the seconds it took, or None when the provider has no such thing."""
+    return get_provider(settings).load_model(model, clock)
 
 
 def unload_model(settings: Settings, model: str) -> None:
-    """Free the model's memory now (keep it for 0 seconds), so the next model is measured alone."""
-    _native_post(settings, {"model": model, "prompt": "", "stream": False, "keep_alive": 0})
+    """Free the model's memory now, so the next model is measured alone; nothing happens for a provider without it."""
+    get_provider(settings).unload_model(model)
 
 
 def format_stats(model: str, generation: Generation, loaded: LoadedModel | None) -> list[str]:
@@ -402,7 +309,7 @@ def format_stats(model: str, generation: Generation, loaded: LoadedModel | None)
     lines.append(line("speed", "unknown" if speed is None else f"{speed:.1f} tokens/s"))
 
     if loaded is None:
-        lines.append(line("memory", "unknown (Ollama did not report it)"))
+        lines.append(line("memory", "unknown (the provider did not report it)"))
     else:
         parts = [f"{loaded.size_bytes / 1e9:.1f} GB loaded ({loaded.gpu_bytes / 1e9:.1f} GB on the GPU)"]
         if loaded.context_length:

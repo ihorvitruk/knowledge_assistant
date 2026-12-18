@@ -122,7 +122,7 @@ def create_app(settings: Settings, search: Search, store: ChatStore, busy_grace_
     @app.get("/api/models", response_model=schemas.ModelsOut)
     def models():
         try:
-            return schemas.ModelsOut(default=settings.ollama.answer_model, models=list_models(settings))
+            return schemas.ModelsOut(default=settings.llm.answer_model, models=list_models(settings))
         except LLMError as error:
             raise HTTPException(502, str(error)) from error
 
@@ -169,8 +169,8 @@ def _serve_the_ui(app: FastAPI, ui_dir) -> None:
 
 async def _answer(settings: Settings, search: Search, body: schemas.ChatRequest) -> answer_steps.Answered:
     """Search, then write the answer. The search runs in a thread and cannot be interrupted; the model can."""
-    model = body.model or settings.ollama.answer_model
-    writer = settings.model_copy(update={"ollama": settings.ollama.model_copy(update={"answer_model": model})})
+    model = body.model or settings.llm.answer_model
+    writer = settings.model_copy(update={"llm": settings.llm.model_copy(update={"answer_model": model})})
     top = body.top or settings.search.top
     # One trace for the whole question, like `ask` (step 14).
     with tracing.span("ask", input=body.question, trace_name="ask", tags=["ask", "rag"], environment="chat") as step:

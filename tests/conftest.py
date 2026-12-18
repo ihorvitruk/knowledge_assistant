@@ -172,7 +172,14 @@ def fake_ollama():
                 self.wfile.write(b"data: [DONE]\n\n")
 
             def do_GET(self):
-                if self.path in ("/api/ps", "/api/tags"):
+                if self.path == "/v1/models":  # the standard OpenAI model list, which every provider has
+                    data = json.dumps({"object": "list", "data": [{"id": name, "object": "model", "created": 0, "owned_by": "x"} for name in installed]}).encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                elif self.path in ("/api/ps", "/api/tags"):
                     models = loaded if self.path == "/api/ps" else [{"name": name} for name in installed]
                     data = json.dumps({"models": list(models)}).encode()
                     self.send_response(200)

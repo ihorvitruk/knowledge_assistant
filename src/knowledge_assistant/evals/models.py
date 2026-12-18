@@ -33,8 +33,8 @@ REPORT = "report.md"
 
 def with_models(settings: Settings, model: str) -> Settings:
     """The same settings with `model` as the answer model and as the keywords model; the original is not changed."""
-    ollama = settings.ollama.model_copy(update={"answer_model": model, "keywords_model": model})
-    return settings.model_copy(update={"ollama": ollama})
+    llm = settings.llm.model_copy(update={"answer_model": model, "keywords_model": model, "keywords_provider": None})
+    return settings.model_copy(update={"llm": llm})
 
 
 def pick_records(records: list[dict], count: int) -> list[dict]:

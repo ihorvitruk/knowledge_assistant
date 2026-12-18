@@ -55,8 +55,8 @@ def new_run(settings: Settings, folder: Path, *, mode: str, thinking: str | None
     run = {
         "name": folder.name, "created": datetime.now().isoformat(timespec="seconds"),
         "commit": _git("rev-parse", "--short", "HEAD") or "unknown", "dirty": bool(_git("status", "--porcelain")),
-        "mode": mode, "answer_model": settings.ollama.answer_model,
-        "keywords_model": settings.ollama.keywords_model or settings.ollama.answer_model, "thinking": thinking,
+        "mode": mode, "answer_provider": settings.llm.provider, "answer_model": settings.llm.answer_model,
+        "keywords_provider": settings.llm.keywords_provider_name, "keywords_model": settings.llm.keywords_model_name, "thinking": thinking,
         "top": top, "depth": settings.eval.depth, "candidates": settings.search.candidates, "rrf_k": settings.search.rrf_k,
         "reranker": settings.models.reranker, "wiki": settings.wiki.model_dump(mode="json"),
         "prompt_hash": _short_hash(SYSTEM), "judge": settings.eval.judge_model, "judge_version": JUDGE_VERSION,

@@ -15,7 +15,7 @@ and an answer takes about 47 s (median) on the laptop.
 
 - A Mac with Apple silicon (the embedding model and the reranker run on its GPU) and enough memory for the
   answer model. The design assumes 48 GB; the default model `ornith:35b` takes about 21.5 GB. A laptop with
-  16 GB cannot run it: choose a smaller model in `config.toml` (`[ollama] answer_model`). See "Memory" below.
+  16 GB cannot run it: choose a smaller model in `config.toml` (`[llm] answer_model`). See "Memory" below.
 - About 90 GB of free disk with the full library below (Wikipedia is 49 GB, the answer model 21 GB).
 - [uv](https://docs.astral.sh/uv/) (it installs Python 3.14 itself), [Node.js](https://nodejs.org/) (to build the chat page; Node 26 was used),
   [Ollama](https://ollama.com/), and a Docker runtime with `docker compose` (Colima, installed with
@@ -64,7 +64,7 @@ Ollama runs natively on the Mac, not in Docker (the Docker VM has no GPU). Start
 ollama pull ornith:35b
 ```
 
-The model name is a setting (`[ollama] answer_model`), see "Settings" below.
+The model name is a setting (`[llm] answer_model`), see "Settings" below.
 
 ### 3. Get the model files for our own code
 
@@ -206,7 +206,7 @@ uv run knowledge_assistant config
 
 `config.example.toml` lists every setting with its default and a comment. The second command prints the settings in
 effect. A setting can also be an environment variable, which wins over the file: `KA_<SECTION>__<NAME>`, for example
-`KA_OLLAMA__ANSWER_MODEL=qwen3.6:35b-a3b`. To leave a ZIM file out of the search, put its name in `[wiki] disabled`.
+`KA_LLM__ANSWER_MODEL=qwen3.6:35b-a3b`. To leave a ZIM file out of the search, put its name in `[wiki] disabled`.
 
 ## Tracing (optional)
 

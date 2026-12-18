@@ -50,9 +50,12 @@ def serve(settings: Settings, load_search: Callable) -> int:
     print(f"models loaded in {model_seconds:.1f} s", file=sys.stderr)
 
     # The first question should not pay for loading the answer model into memory (step 10: about 18 s).
-    model = settings.ollama.answer_model
+    # A provider that cannot load a model (an online one) has nothing to warm up.
+    model = settings.llm.answer_model
     try:
-        print(f"answer model '{model}' loaded in {load_model(settings, model):.1f} s", file=sys.stderr)
+        seconds = load_model(settings, model)
+        if seconds is not None:
+            print(f"answer model '{model}' loaded in {seconds:.1f} s", file=sys.stderr)
     except LLMError as error:
         print(f"knowledge_assistant: warning: {error}", file=sys.stderr)
 

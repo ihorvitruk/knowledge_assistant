@@ -13,7 +13,7 @@ def test_defaults_work_without_a_config_file():
     assert settings.library.zim_dir == Path("library/zim")
     assert settings.library.catalog == Path("library/catalog.toml")
     assert settings.ollama.base_url == "http://localhost:11434/v1"
-    assert settings.ollama.answer_model == "ornith:35b"
+    assert settings.llm.answer_model == "ornith:35b"
     assert settings.ollama.timeout_seconds == 600
     assert settings.passages.target_tokens == 400
     assert settings.passages.overlap_tokens == 50
@@ -40,26 +40,26 @@ def test_the_postgres_password_is_a_secret_that_prints_as_stars(monkeypatch):
 
 def test_values_come_from_config_toml():
     Path("config.toml").write_text(
-        '[ollama]\nanswer_model = "gemma4:31b"\n\n[library]\nbooks_dir = "my-books"\n'
+        '[llm]\nanswer_model = "gemma4:31b"\n\n[library]\nbooks_dir = "my-books"\n'
     )
 
     settings = load_settings()
 
-    assert settings.ollama.answer_model == "gemma4:31b"
+    assert settings.llm.answer_model == "gemma4:31b"
     assert settings.library.books_dir == Path("my-books")
     # A setting that the file does not mention keeps its default.
     assert settings.library.zim_dir == Path("library/zim")
 
 
 def test_environment_overrides_the_file(monkeypatch):
-    Path("config.toml").write_text('[ollama]\nanswer_model = "from-file"\n')
-    monkeypatch.setenv("KA_OLLAMA__ANSWER_MODEL", "from-environment")
+    Path("config.toml").write_text('[llm]\nanswer_model = "from-file"\n')
+    monkeypatch.setenv("KA_LLM__ANSWER_MODEL", "from-environment")
 
-    assert load_settings().ollama.answer_model == "from-environment"
+    assert load_settings().llm.answer_model == "from-environment"
 
 
 def test_a_value_of_the_wrong_type_is_an_error():
-    Path("config.toml").write_text("[ollama]\nanswer_model = 42\n")
+    Path("config.toml").write_text("[llm]\nanswer_model = 42\n")
 
     with pytest.raises(ValidationError, match="answer_model"):
         load_settings()

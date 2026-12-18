@@ -176,8 +176,8 @@ def tags(*names: str) -> str:
     return json.dumps({"models": [{"name": name} for name in names]})
 
 
-def ollama_settings(url: str, **ollama) -> Settings:
-    return Settings(ollama={"base_url": f"{url}/v1", **ollama})
+def ollama_settings(url: str, **llm) -> Settings:
+    return Settings(ollama={"base_url": f"{url}/v1"}, llm=llm)
 
 
 def test_ollama_is_ok_when_the_answer_model_is_installed(serve):

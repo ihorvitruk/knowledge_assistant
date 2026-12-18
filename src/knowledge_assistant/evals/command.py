@@ -26,6 +26,7 @@ from knowledge_assistant.evals.models import (
 from knowledge_assistant.evals.runner import read_records
 from knowledge_assistant.keywords import make_keywords
 from knowledge_assistant.llm import chat_json, load_model, loaded_model_info, stream_chat, unload_model
+from knowledge_assistant.providers import get_provider
 
 EXIT_OK, EXIT_FAILED, EXIT_USAGE = 0, 1, 2
 
@@ -85,6 +86,13 @@ def _compare_models(settings: Settings, questions, args) -> int:
     from knowledge_assistant.llm import LLMError
     from knowledge_assistant.wiki import Kiwix, KiwixError
 
+    if not get_provider(settings).can_load_models:
+        print(
+            f"knowledge_assistant: the provider '{settings.llm.provider}' cannot load and unload models, "
+            "so the speed and memory of a model cannot be measured on it (use Ollama)",
+            file=sys.stderr,
+        )
+        return EXIT_USAGE
     names = [name.strip() for name in args.models.split(",") if name.strip()]
     texts = {q.id: q.question for q in questions}
     prompts = []
@@ -130,14 +138,14 @@ def _compare_models(settings: Settings, questions, args) -> int:
             speed = measure_speed(
                 name, prompts,
                 generate=lambda model, messages: stream_chat(own, messages, thinking="none", trace_name="compare"),
-                warm=lambda model: load_model(own, model), unload=lambda model: None, info=lambda model: loaded_model_info(own),
+                warm=lambda model: load_model(own, model) or 0.0, unload=lambda model: None, info=lambda model: loaded_model_info(own),
             )  # fmt: skip
             failed |= speed.error is not None
             _say(f"  speed: {speed.error or f'prefill {_n(speed.median('prefill_tps'))} tok/s, writing {_n(speed.median('write_tps'))} tok/s, {speed.memory_gb} GB, {speed.runner}'}")
         if not args.no_keywords:
             keywords = measure_keywords(
                 name, questions,
-                make=lambda model, text: make_keywords(text, lambda system, user: chat_json(own, system, user, model=model, trace_name="keywords llm")),
+                make=lambda model, text: make_keywords(text, lambda system, user: chat_json(own, system, user, provider=own.llm.provider, model=model, trace_name="keywords llm")),
                 find=find,
             )  # fmt: skip
             _say(f"  keywords: valid {_n(keywords.valid_rate, 2)}, article found {_n(keywords.found_rate, 2)}, median {_n(keywords.median_seconds)} s")

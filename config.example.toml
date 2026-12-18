@@ -15,12 +15,19 @@ catalog = "library/catalog.toml"
 # Where the program keeps the titles it found out for itself (a cache; safe to delete).
 catalog_auto = "library/catalog.auto.json"
 
-[ollama]
-# Ollama's OpenAI-compatible API (ADR 0002) and the model that writes answers (ADR 0003).
-base_url = "http://localhost:11434/v1"
+[llm]
+# Which provider and model write the answers (ADR 0013). A model is named by provider and model.
+# The providers so far: "ollama" (local).
+provider = "ollama"
 answer_model = "ornith:35b"
-# The model that turns a question into search keywords; leave it out to use the answer model (step 15).
+# The provider and model that turn a question into search keywords; leave them out to use the answer's (step 15).
+# A keywords_provider that is not the answer's provider needs a keywords_model too.
+# keywords_provider = "ollama"
 # keywords_model = "qwen3.6:35b-a3b"
+
+[ollama]
+# Ollama's OpenAI-compatible API (ADR 0002). The models it runs are named in [llm].
+base_url = "http://localhost:11434/v1"
 # Seconds to wait for the model with no data arriving; it only catches a hung server.
 timeout_seconds = 600.0
 

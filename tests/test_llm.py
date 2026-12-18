@@ -22,7 +22,7 @@ MESSAGES = [{"role": "user", "content": "Say hello."}]
 
 
 def settings_for(base_url: str, model: str = "test-model") -> Settings:
-    return Settings(ollama={"base_url": base_url, "answer_model": model})
+    return Settings(ollama={"base_url": base_url}, llm={"answer_model": model})
 
 
 def scripted_clock(*times: float):

@@ -22,18 +22,18 @@ def test_config_prints_every_setting(capsys):
     assert main(["config"]) == 0
 
     out = capsys.readouterr().out
-    assert "ollama.answer_model = ornith:35b" in out
+    assert "llm.answer_model = ornith:35b" in out
     assert "ollama.base_url = http://localhost:11434/v1" in out
     assert "library.books_dir = library/books" in out
     assert "library.zim_dir = library/zim" in out
 
 
 def test_config_shows_a_value_from_the_file(capsys):
-    Path("config.toml").write_text('[ollama]\nanswer_model = "gemma4:31b"\n')
+    Path("config.toml").write_text('[llm]\nanswer_model = "gemma4:31b"\n')
 
     assert main(["config"]) == 0
 
-    assert "ollama.answer_model = gemma4:31b" in capsys.readouterr().out
+    assert "llm.answer_model = gemma4:31b" in capsys.readouterr().out
 
 
 def test_a_bad_config_stops_with_a_clear_message(capsys):
@@ -104,7 +104,7 @@ def test_check_stops_with_a_clear_message_on_a_bad_config(capsys):
 
 def use_ollama(monkeypatch, server) -> None:
     monkeypatch.setenv("KA_OLLAMA__BASE_URL", server.base_url)
-    monkeypatch.setenv("KA_OLLAMA__ANSWER_MODEL", "test-model")
+    monkeypatch.setenv("KA_LLM__ANSWER_MODEL", "test-model")
 
 
 LOADED_MODEL = {

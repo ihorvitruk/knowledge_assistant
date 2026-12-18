@@ -56,8 +56,8 @@ def test_settings_for_a_model_change_only_the_models():
 
     changed = with_models(settings, "other:1b")
 
-    assert changed.ollama.answer_model == "other:1b" and changed.ollama.keywords_model == "other:1b"
-    assert settings.ollama.answer_model == "ornith:35b"  # the original is not touched
+    assert changed.llm.answer_model == "other:1b" and changed.llm.keywords_model == "other:1b"
+    assert settings.llm.answer_model == "ornith:35b"  # the original is not touched
 
 
 def generation(prompt: int, first: float, completion: int, total: float) -> Generation:
@@ -234,8 +234,8 @@ def test_the_keywords_command_uses_the_keywords_model_when_one_is_set(capsys, mo
 
     server = fake_ollama(replies=['{"keywords": ["water", "boiling"]}'])
     monkeypatch.setenv("KA_OLLAMA__BASE_URL", server.base_url)
-    monkeypatch.setenv("KA_OLLAMA__ANSWER_MODEL", "big:27b")
-    monkeypatch.setenv("KA_OLLAMA__KEYWORDS_MODEL", "small:4b")
+    monkeypatch.setenv("KA_LLM__ANSWER_MODEL", "big:27b")
+    monkeypatch.setenv("KA_LLM__KEYWORDS_MODEL", "small:4b")
 
     assert main(["keywords", "Why does water boil?"]) == 0
 
@@ -247,7 +247,7 @@ def test_without_a_keywords_model_the_answer_model_makes_the_keywords(monkeypatc
 
     server = fake_ollama(replies=['{"keywords": ["water"]}'])
     monkeypatch.setenv("KA_OLLAMA__BASE_URL", server.base_url)
-    monkeypatch.setenv("KA_OLLAMA__ANSWER_MODEL", "big:27b")
+    monkeypatch.setenv("KA_LLM__ANSWER_MODEL", "big:27b")
 
     assert main(["keywords", "Why does water boil?"]) == 0
 
@@ -259,6 +259,6 @@ def test_a_run_records_the_model_that_made_the_keywords(tmp_path):
     from knowledge_assistant.evals.session import new_run
 
     same = new_run(Settings(), tmp_path / "a", mode="rag", thinking=None, top=8)
-    other = new_run(Settings(ollama={"keywords_model": "small:4b"}), tmp_path / "b", mode="rag", thinking=None, top=8)
+    other = new_run(Settings(llm={"keywords_model": "small:4b"}), tmp_path / "b", mode="rag", thinking=None, top=8)
 
     assert same["keywords_model"] == "ornith:35b" and other["keywords_model"] == "small:4b"

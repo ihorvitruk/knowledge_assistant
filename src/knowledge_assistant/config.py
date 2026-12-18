@@ -2,7 +2,7 @@
 
 Where a value comes from, strongest first:
 
-1. environment variables, for example `KA_OLLAMA__ANSWER_MODEL=gemma4:31b`
+1. environment variables, for example `KA_LLM__ANSWER_MODEL=gemma4:31b`
 2. `config.toml` in the current folder, if it exists
 3. the defaults written in this file
 
@@ -110,15 +110,53 @@ class ServicesSettings(Section):
     postgres_database: str = "knowledge_assistant"
 
 
+PROVIDERS = ("ollama",)  # the model providers the code knows (ADR 0013); step 24 adds the first online one
+
+
 class OllamaSettings(Section):
+    """The Ollama provider: where it listens. The models it runs are named in `[llm]`."""
+
     base_url: str = "http://localhost:11434/v1"
-    answer_model: str = "ornith:35b"
     # How long to wait for the model without a single byte arriving. Answers are not
     # limited in length or total time (the brief), so this only catches a hung server.
     timeout_seconds: float = 600.0
-    # The model that turns a question into search keywords; None is the answer model. Another one can be smaller and faster
+
+    @model_validator(mode="before")
+    @classmethod
+    def the_models_moved_to_llm(cls, data):
+        if isinstance(data, dict):
+            for key in ("answer_model", "keywords_model"):
+                if key in data:
+                    raise ValueError(f"{key} moved to the [llm] section (ADR 0013): put it there, as {key} = ...")
+        return data
+
+
+class LLMSettings(Section):
+    """Which provider and model write the answer and the keywords (ADR 0013). A model is named by provider and model."""
+
+    provider: str = "ollama"
+    answer_model: str = "ornith:35b"
+    # The provider and model that turn a question into search keywords; None is the answer's. Another one can be smaller and faster
     # (step 15: the keywords call is most of the search time).
+    keywords_provider: str | None = None
     keywords_model: str | None = None
+
+    @model_validator(mode="after")
+    def the_providers_are_known(self) -> "LLMSettings":
+        for name in (self.provider, self.keywords_provider):
+            if name is not None and name not in PROVIDERS:
+                raise ValueError(f"unknown provider '{name}'; the providers are: {', '.join(PROVIDERS)}")
+        if self.keywords_provider not in (None, self.provider) and not self.keywords_model:
+            raise ValueError(f"keywords_provider is '{self.keywords_provider}': name its keywords_model too")
+        return self
+
+    @property
+    def keywords_provider_name(self) -> str:
+        return self.keywords_provider or self.provider
+
+    @property
+    def keywords_model_name(self) -> str:
+        return self.keywords_model or self.answer_model
 
 
 class EvalSettings(Section):
@@ -184,6 +222,7 @@ class Settings(BaseSettings):
 
     library: LibrarySettings = Field(default_factory=LibrarySettings)
     ollama: OllamaSettings = Field(default_factory=OllamaSettings)
+    llm: LLMSettings = Field(default_factory=LLMSettings)
     passages: PassageSettings = Field(default_factory=PassageSettings)
     models: ModelsSettings = Field(default_factory=ModelsSettings)
     index: IndexSettings = Field(default_factory=IndexSettings)

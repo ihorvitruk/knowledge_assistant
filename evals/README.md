@@ -21,7 +21,7 @@ uv run knowledge_assistant eval compare baseline my-run
 uv run knowledge_assistant eval accept my-run          # only when the run is accepted: it becomes the baseline
 ```
 
-The model comparison is `uv run knowledge_assistant eval models --models a,b` (speed, memory and keywords of each model, saved in `evals/models/`); the answers of one model are an ordinary run with `KA_OLLAMA__ANSWER_MODEL=<model>`.
+The model comparison is `uv run knowledge_assistant eval models --models a,b` (speed, memory and keywords of each model, saved in `evals/models/`); the answers of one model are an ordinary run with `KA_LLM__ANSWER_MODEL=<model>`.
 
 A run folder has `run.json` (settings), `answers.jsonl` and `judgments.jsonl` (one line per question, appended as it is done),
 `scores.json` and `report.md`. `eval judge RUN` grades again with the judge in the settings; `eval report RUN` scores again.

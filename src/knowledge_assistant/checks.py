@@ -134,14 +134,19 @@ def check_ollama(settings: Settings) -> CheckResult:
     except (OSError, ValueError, AttributeError, KeyError, TypeError) as error:
         return CheckResult("ollama", False, _no_answer(root, error), OLLAMA_HINT)
 
-    wanted = [settings.ollama.answer_model]
-    if settings.ollama.keywords_model:
-        wanted.append(settings.ollama.keywords_model)
+    llm = settings.llm
+    wanted = []  # the models of the roles that Ollama serves; a role on another provider is that provider's check
+    if llm.provider == "ollama":
+        wanted.append(llm.answer_model)
+    if llm.keywords_provider_name == "ollama" and llm.keywords_model_name not in wanted:
+        wanted.append(llm.keywords_model_name)
     # "name" and "name:latest" are the same model.
     missing = [name for name in wanted if name not in installed and f"{name}:latest" not in installed]
     if missing:
         pulls = "; ".join(f"ollama pull {name}" for name in missing)
         return CheckResult("ollama", False, f"Ollama runs at {root}, but {', '.join(missing)} is not installed", pulls)
+    if not wanted:
+        return CheckResult("ollama", True, f"Ollama at {root} runs (no role is set to use it)")
     return CheckResult("ollama", True, f"Ollama at {root} has {', '.join(wanted)}")
 
 

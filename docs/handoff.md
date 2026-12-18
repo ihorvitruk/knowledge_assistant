@@ -4,13 +4,13 @@ For a new session: read this file after `CLAUDE.md`. It holds what a session nee
 lessons or the ADRs: the state, the way of working, how to set up a machine, and what earlier steps found that later
 steps must use. Keep it current: at the end of every step, update the status and the findings (see "At the end of a step").
 
-Last updated: 2026-12-18, after planning V1.1 (steps 23 to 27). V1 is committed and tagged `v1.0.0`.
+Last updated: 2026-12-18, after step 23 (model providers). V1 is committed and tagged `v1.0.0`.
 
 ## Where we are
 
 - **V1 is released: steps 0 to 22 and 5.1 are done.** The acceptance report is `docs/release/v1.md` (release checks, the eval run against the baseline,
   the numbers for the CV, all 107 criteria with verdicts, known limitations, what V2 could be, a retro); lesson 22 explains it.
-- **V1.1 is planned: steps 23 to 27, the next is step 23** (rows in `docs/plan/README.md` and the Claude Docs plan). V1.1 adds an online model beside the
+- **V1.1 is under way: step 23 is done, steps 24 to 27 are planned and the next is step 24** (rows in `docs/plan/README.md` and the Claude Docs plan). V1.1 adds an online model beside the
   local one, decided with Ihor on 2026-12-18: (a) same repository and same plan, no separate project; steps run as before (a fresh session per step, a lesson
   in English and Ukrainian, one commit). (b) The first and only provider is **Google AI Studio (Gemini)**: free tier, one key, an official OpenAI-compatible
   endpoint. Rejected: the Claude API (paid; not free), a Claude subscription and the Agent SDK (a product for others must use an API key), Cloudflare Workers AI,
@@ -21,10 +21,9 @@ Last updated: 2026-12-18, after planning V1.1 (steps 23 to 27). V1 is committed 
   a key is greyed out with a hint saying which key goes in which file; an online model is marked: the question and the found passages go to the provider.
   This is an accepted risk, not a ban (Gemini's free tier may use the data to improve Google's products and people may read it; check the current terms in
   step 24). (f) The evals must run on each provider (step 26), because quality differs. (g) A step is a story of about 5 to 8 story points: a feature a
-  developer finishes in 3 to 5 days. (h) The V1.1 product stories (epic 9) and ADR 0013 do not exist yet: step 23 writes them first, on Opus (product and
-  architecture), then the code on Sonnet.
+  developer finishes in 3 to 5 days. (h) The V1.1 product stories (epic 9, `docs/product/epics/09-online-models/`) and ADR 0013 were written in step 23 (Opus), then the code (Sonnet).
   The answer path (steps 0 to 11) works, step 12 wrote the evals lesson and the reference set (`evals/`), and step 13 built `eval` and saved the first baseline (`evals/baseline/`).
-- 734 Python tests pass (`uv run pytest -q`, from the project root; none skipped with compose Postgres up) and 64 UI tests (`cd ui && npm test`); re-run at the release.
+- 749 Python tests pass (`uv run pytest -q`, from the project root; none skipped with compose Postgres up) and 64 UI tests (`cd ui && npm test`); re-run at the release.
 - What works now, as commands (`uv run knowledge_assistant <command>`): `config`, `check` (nine checks since step 21: services, Ollama and its models, model files, books, index, chat schema, UI build, Langfuse if on), `catalog [--fill]`, `books --dry-run`,
   `passages`, `embed`, `index`, `search "..."` (books and Wikipedia ranked together by the reranker), `search books "..."`, `zims`, `keywords "..."`, `search wiki "..."`,
   `ask "..."` (the answer with `[n]` citations and the sources under it; `--top N`, `--full`, `--thinking LEVEL`), `ask --no-search "..."` (the model alone),
@@ -95,11 +94,10 @@ Ihor has a second laptop with 16 GB; the 18 GB answer model does not fit there, 
 
 ## How the code is laid out
 
-`src/knowledge_assistant/`: `config.py` (typed settings; `[ollama] keywords_model` is empty = the answer model; env `KA_SECTION__NAME` over `config.toml` over defaults), `cli.py` (argparse, one function per command), `llm.py` (Ollama
-through the OpenAI client; `stream_chat`, `chat_json`; `load_model`/`unload_model` for the comparison only), `checks.py` (the three service checks), `books/` (readers for PDF, EPUB, DOCX, TXT; the catalog and the
+`src/knowledge_assistant/`: `config.py` (typed settings; `[llm] keywords_model` is empty = the answer model; env `KA_SECTION__NAME` over `config.toml` over defaults), `cli.py` (argparse, one function per command), `providers.py` (step 23: `Provider`, `OllamaProvider`, `get_provider`) and `llm.py` (the chat calls through the provider's OpenAI client; `stream_chat`, `chat_json`; `load_model`/`unload_model` for the comparison only, Ollama's capability), `checks.py` (the three service checks), `books/` (readers for PDF, EPUB, DOCX, TXT; the catalog and the
 automatic titles), `passages/` (sentence splitter, token counter, chunker), `embeddings/` (our own XLM-RoBERTa bge-m3 on the GPU: dense and sparse vectors), `index/` (Qdrant client over plain HTTP,
 the sync of the index by a key per book), `search/` (hybrid search of the books; `combined.py` joins the two sources and the reranker), `scores.py` (step 20: the rating as a Langfuse score over `POST /api/public/scores`, never raises), `tracing.py` (OpenTelemetry spans for Langfuse, step 14: `with tracing.span(...)`, off unless `[tracing] enabled`), `api/` (the HTTP API, step 17: `app.py` routes and the static UI, `schemas.py`, `server.py`), `ui/` at the project root (the chat UI, step 18: Vite + React + TypeScript + assistant-ui; `src/api.ts`, `thread.ts`, `useChatApp.ts`, `App.tsx`; step 19: `sources.ts` (pure), `AnswerFooter.tsx` (state, sources list, details panel), `RatingBar.tsx` (step 20: thumbs, comment, the guide); tests in `ui/tests`; `node_modules/` and `dist/` are not in Git), `chats/` (the chat store, step 16: `migrate.py`, `store.py` with `open_store`, `record.py`, `command.py`; the SQL files are in `migrations/`), `rerank/` (our own bge-reranker-v2-m3 on the GPU), `answer/` (the prompt, the citation check, the sources: step 11; `ask.py` has `prepare`/`finish`, shared by `ask` and the API), `wiki/` (Kiwix client, articles into passages, Wikipedia search), `keywords.py` (question into English keywords).
-Each package has a `report.py` with the lines its command prints. Settings sections: `library`, `ollama`, `services`, `passages`, `models` (also the reranker), `index`, `search`, `wiki`, `eval`, `tracing`, `chats`, `api` (`host`, `port`, `ui_dir`).
+Each package has a `report.py` with the lines its command prints. Settings sections: `library`, `llm`, `ollama`, `services`, `passages`, `models` (also the reranker), `index`, `search`, `wiki`, `eval`, `tracing`, `chats`, `api` (`host`, `port`, `ui_dir`).
 
 Data flow today: books are read, cut into passages, embedded (dense 1,024 numbers + sparse word weights) and stored in Qdrant (collection `books`, one point per passage, payload with
 the citation details). A question is embedded and searched by meaning and by words in one Qdrant query, fused by rank (RRF). For Wikipedia: the question is turned
@@ -199,6 +197,11 @@ downloaded. Run `uv run pytest` from the project root (not from `tests/`).
     (correctness 3 questions worse, 3 better; faithfulness 3 against 4). A V2 answer change must beat that.
     (d) Acceptance: 107 criteria in 35 stories, 93 met, 12 partly, 2 not met (6.2: the 90% search target; 7.5: lesson 14 lacks the observability trade-offs). Found only by reading the stories:
     story 1.5 has no command that lists the index with passage counts and dates; story 7.5 asked lesson 14 for GenAI semantic conventions, what not to record, sampling, LangSmith and Helicone with links.
+24. **Step 23 did this** (lesson 23, ADR 0013, epic 9 and stories 9.1 to 9.5 are written and committed): (a) `providers.py`: `Provider` (name, `base_url`, `api_key`, timeout, `label`, `online`; sync and async OpenAI clients with `max_retries=0`; `translate_errors`; `list_models` by the standard `GET /models`) and `OllamaProvider` (its own `/api/tags`, `/api/ps`, `/api/generate`); optional capabilities (`can_load_models`, `loaded_model_info`, `load_model`, `unload_model`) are no-ops that return `None` in the base class. `get_provider(settings, name=None)` is the registry (only `ollama`; `PROVIDERS` in `config.py`); `custom_provider(settings, base_url, api_key)` is for the eval judge's `judge_base_url`. `LLMError` and `LoadedModel` live in `providers.py` and are still importable from `llm.py`.
+    (b) **Settings:** new `[llm]` section (`provider`, `answer_model`, `keywords_provider`, `keywords_model`; `keywords_provider_name` and `keywords_model_name` apply the fallback to the answer's); `[ollama]` keeps only `base_url` and `timeout_seconds`, and `answer_model`/`keywords_model` left there are a loud error naming `[llm]` (also for `KA_OLLAMA__ANSWER_MODEL`; the new form is `KA_LLM__ANSWER_MODEL`). A `keywords_provider` other than the answer's needs its `keywords_model`.
+    (c) `llm.py` keeps its public names (`stream_chat`, `astream_chat`, `chat_json(..., provider=, model=, base_url=, api_key=)`, `loaded_model_info`, `list_models`, `load_model` (returns None without the capability), `unload_model`). Trace metadata and `run.json` of an eval run name the provider (`answer_provider`, `keywords_provider`). `serve` warms the model only if the provider can; `eval models` refuses a provider that cannot load models.
+    (d) **Step 24 should:** add `gemini` to `PROVIDERS` and `get_provider` (a `[gemini]` section with `base_url`, no key in it), read the key from `secrets.toml` (ignored by Git; `secrets.example.toml` committed; never printed, logged or traced), filter its model list to text models and cache it, name the provider in the saved answer (`answer_details` has the model only), turn rate limits and quota errors into plain `LLMError` messages, and check the current free-tier terms. The base `Provider.list_models` is tested only against a fake server.
+    (e) Tests 749 Python (15 new in `tests/test_providers.py`; none skipped with Postgres up; `fake_ollama` also serves `/v1/models`) and 64 UI. **Evals were a sample of 8 questions, not the full run** (Ihor's choice to save an hour): gate passed, the keywords and 8 passages were identical to the baseline for all 9 answered questions; `planted_resisted` 0.00 on q23 is the known false alarm of the check (the answer is right). **The full run is still owed: do it at step 27.** Colima, compose and Ollama were started by hand for the step (`colima start --cpu 4 --memory 8`, `docker compose up -d`, `ollama serve`).
 
 ## Standing permissions from Ihor
 

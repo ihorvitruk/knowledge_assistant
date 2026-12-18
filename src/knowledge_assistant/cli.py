@@ -289,7 +289,7 @@ def _fill_titles(settings: Settings, catalog: Catalog, books: list[Book], root: 
         print()
         return True
 
-    model = settings.ollama.answer_model
+    model = settings.llm.answer_model
     print(f"asking {model} to read the first pages of {len(todo)} books (about 10 seconds each)")
 
     def show(number: int, total: int, result) -> None:
@@ -568,7 +568,8 @@ def _keywords_from_model(settings: Settings, question: str):
     started = time.perf_counter()
     found = make_keywords(
         question, lambda system, user: chat_json(
-            settings, system, user, model=settings.ollama.keywords_model, trace_name="keywords llm"
+            settings, system, user, provider=settings.llm.keywords_provider_name,
+            model=settings.llm.keywords_model_name, trace_name="keywords llm",
         )
     )
     return found, time.perf_counter() - started
@@ -580,7 +581,7 @@ def _wiki_keywords(settings: Settings, question: str, typed: str | None) -> tupl
         return typed.strip(), "typed by you"
     try:
         made, seconds = _keywords_from_model(settings, question)
-        return made.query, f"made by {settings.ollama.keywords_model or settings.ollama.answer_model} in {seconds:.1f} s"
+        return made.query, f"made by {settings.llm.keywords_model_name} in {seconds:.1f} s"
     except (LLMError, KeywordsError) as error:
         print(f"knowledge_assistant: {error}; searching with the question itself", file=sys.stderr)
         return question.strip(), "the question itself, since the model gave none"
@@ -600,7 +601,7 @@ def make_search_keywords(question: str) -> int:
         return EXIT_FAILED
     print(json.dumps({"keywords": list(found.words)}, ensure_ascii=False))
     print(
-        f"search words: {found.query}\nmodel: {settings.ollama.keywords_model or settings.ollama.answer_model}, {seconds:.1f} s",
+        f"search words: {found.query}\nmodel: {settings.llm.keywords_model_name}, {seconds:.1f} s",
         file=sys.stderr,
     )
     return EXIT_OK
@@ -964,7 +965,7 @@ def _stream_to_stdout(settings: Settings, messages: list[dict], thinking: str | 
 def _print_numbers(settings: Settings, generation) -> None:
     # The answer goes to stdout and the numbers to stderr, so the answer can be piped.
     print(file=sys.stderr)
-    for line in format_stats(settings.ollama.answer_model, generation, loaded_model_info(settings)):
+    for line in format_stats(settings.llm.answer_model, generation, loaded_model_info(settings)):
         print(line, file=sys.stderr)
 
 
@@ -1068,7 +1069,7 @@ def _ask(
         _print_numbers(settings, generation)
         if store is None:
             return EXIT_OK
-        details = chat_record.answer_details_without_search(settings.ollama.answer_model, generation, step.trace_id)
+        details = chat_record.answer_details_without_search(settings.llm.answer_model, generation, step.trace_id)
         return _save_answer(store, chat_id, question, generation.text, details)
 
     if not question.strip():
@@ -1098,7 +1099,7 @@ def _ask(
         return EXIT_FAILED
     print()
 
-    answered = answer_steps.finish(settings.ollama.answer_model, found, prompt, generation, step.trace_id)
+    answered = answer_steps.finish(settings.llm.answer_model, found, prompt, generation, step.trace_id)
     checked = answered.citations
     step.output(generation.text)
     step.metadata(cited=sorted(checked.cited), unknown_citations=sorted(checked.unknown), keywords=found.keywords)
