@@ -1,6 +1,6 @@
 # Product
 
-Epics and user stories with acceptance criteria for V1.
+Epics and user stories with acceptance criteria for V1 and V1.1 (epic 9).
 V1 was released on 2026-12-15: every criterion was checked, and the acceptance report with the evidence is
 [`docs/release/v1.md`](../release/v1.md). In the story files a ticked box is met; an unticked one says whether it is partly met or not met.
 The live working copy for review and comments is the Product doc:
@@ -19,3 +19,4 @@ so Git history shows how the product grew.
 | 6 | [Evals](epics/06-evals/epic.md) | the reference set from manual searches, metrics, baseline, gate | released (V1: 20/23 met, 2 partly met, 1 not met) |
 | 7 | [Tracing](epics/07-tracing/epic.md) | time, tokens and every search step for each answer | released (V1: 11/16 met, 4 partly met, 1 not met) |
 | 8 | [Setup](epics/08-setup/epic.md) | a README and a few commands that start everything | released (V1: 8/9 met, 1 partly met) |
+| 9 | [Online models](epics/09-online-models/epic.md) | Gemini answers beside the local model; the picker shows what is online and what leaves the laptop | approved (V1.1, steps 23 to 27) |
