@@ -4,13 +4,25 @@ For a new session: read this file after `CLAUDE.md`. It holds what a session nee
 lessons or the ADRs: the state, the way of working, how to set up a machine, and what earlier steps found that later
 steps must use. Keep it current: at the end of every step, update the status and the findings (see "At the end of a step").
 
-Last updated: 2026-12-15, after step 22 (V1 release). Step 21 is committed (`Step 21: setup and README`).
+Last updated: 2026-12-18, after planning V1.1 (steps 23 to 27). V1 is committed and tagged `v1.0.0`.
 
 ## Where we are
 
-- **V1 is released: steps 0 to 22 and 5.1 are done; the plan has no next step.** The acceptance report is `docs/release/v1.md` (release checks, the eval run against the baseline,
-  the numbers for the CV, all 107 criteria with verdicts, known limitations, what V2 could be, a retro); lesson 22 explains it. Any new work is V2: it needs its own
-  plan (Opus: product and plan), and should start from "What V2 could be" in the report.
+- **V1 is released: steps 0 to 22 and 5.1 are done.** The acceptance report is `docs/release/v1.md` (release checks, the eval run against the baseline,
+  the numbers for the CV, all 107 criteria with verdicts, known limitations, what V2 could be, a retro); lesson 22 explains it.
+- **V1.1 is planned: steps 23 to 27, the next is step 23** (rows in `docs/plan/README.md` and the Claude Docs plan). V1.1 adds an online model beside the
+  local one, decided with Ihor on 2026-12-18: (a) same repository and same plan, no separate project; steps run as before (a fresh session per step, a lesson
+  in English and Ukrainian, one commit). (b) The first and only provider is **Google AI Studio (Gemini)**: free tier, one key, an official OpenAI-compatible
+  endpoint. Rejected: the Claude API (paid; not free), a Claude subscription and the Agent SDK (a product for others must use an API key), Cloudflare Workers AI,
+  Groq and OpenRouter as separate steps (the code speaks the OpenAI-compatible protocol, so each is a config block later). (c) Only the model calls move
+  (`llm.py`: answer, keywords, judge); embeddings (bge-m3), the reranker, Qdrant, Kiwix, Postgres, Langfuse and the UI stay local; Ollama stays a provider, so
+  the assistant still works offline. (d) Keys go in a separate `secrets.toml` (not in Git), not in `config.toml`; `config.toml` holds the default provider
+  and model; the model list comes from the provider's API, filtered to text models and cached. (e) The UI's model picker shows each provider; one without
+  a key is greyed out with a hint saying which key goes in which file; an online model is marked: the question and the found passages go to the provider.
+  This is an accepted risk, not a ban (Gemini's free tier may use the data to improve Google's products and people may read it; check the current terms in
+  step 24). (f) The evals must run on each provider (step 26), because quality differs. (g) A step is a story of about 5 to 8 story points: a feature a
+  developer finishes in 3 to 5 days. (h) The V1.1 product stories (epic 9) and ADR 0013 do not exist yet: step 23 writes them first, on Opus (product and
+  architecture), then the code on Sonnet.
   The answer path (steps 0 to 11) works, step 12 wrote the evals lesson and the reference set (`evals/`), and step 13 built `eval` and saved the first baseline (`evals/baseline/`).
 - 734 Python tests pass (`uv run pytest -q`, from the project root; none skipped with compose Postgres up) and 64 UI tests (`cd ui && npm test`); re-run at the release.
 - What works now, as commands (`uv run knowledge_assistant <command>`): `config`, `check` (nine checks since step 21: services, Ollama and its models, model files, books, index, chat schema, UI build, Langfuse if on), `catalog [--fill]`, `books --dry-run`,
@@ -21,8 +33,8 @@ Last updated: 2026-12-15, after step 22 (V1 release). Step 21 is committed (`Ste
   Tracing is off by default: `docker compose --profile tracing up -d` starts Langfuse (http://localhost:3000, login `local@localhost.localdomain` / `knowledge-assistant`), `KA_TRACING__ENABLED=true` (or `[tracing] enabled = true`) makes `ask`, `search` and `eval` leave traces (lesson 14).
 - Lessons for each step are in `docs/lessons/` (`NN-name.md` in English, `NN-name.uk.md` in Ukrainian). The latest are the best
   description of how the code works: 06 (index), 07 (hybrid book search), 08 (Wikipedia search), 09 (keywords), 10 (the reranker and the combined search), 11 (the answer: prompt, citations, sources), 12 (evals: the theory and the reference set), 13 (the eval runner, the judge, the baseline), 14 (tracing with Langfuse), 15 (model comparison), 16 (chat store: Postgres, migrations), 17 (API: FastAPI, Stop, cancellation), 18 (chat UI: React, assistant-ui, Vite), 19 (sources and details in the chat, the trace link), 20 (rating: thumbs and comment, score in the trace, export, the guide), 21 (setup and README: the nine checks, the clean-copy run), 22 (V1 release: acceptance, reading results honestly, the retro).
-- The plan, the product, the architecture and the brief are also Claude Docs (links in `CLAUDE.md`). Every step's status is `done` in
-  both the repository plan and the Claude Docs plan, step 22 included. Each story file ticks the criteria V1 meets; an unticked one says "partly met" or "not met".
+- The plan, the product, the architecture and the brief are also Claude Docs (links in `CLAUDE.md`). Steps 0 to 22 are `done` in
+  both the repository plan and the Claude Docs plan; steps 23 to 27 are `not started`. Each story file ticks the criteria V1 meets; an unticked one says "partly met" or "not met".
 
 ## Starting a step in a fresh session (the default)
 

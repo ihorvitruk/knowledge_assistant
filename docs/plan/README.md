@@ -26,6 +26,7 @@ Steps run on Sonnet; eval design and code review run on Opus.
 | Measure | 12–15 | Baseline: model chosen |
 | Product | 16–21 | Chat works: a clean clone runs |
 | Release | 22 | v1.0 |
+| Online models (V1.1) | 23–27 | Gemini answers beside the local model: v1.1 |
 
 ## Steps
 
@@ -55,3 +56,14 @@ Steps run on Sonnet; eval design and code review run on Opus.
 | 20 | Rating | thumbs up and down with a comment, the rating guide, scores in the trace, an export | user feedback as eval data | 5.1–5.3 | done |
 | 21 | Setup and README | a clean clone runs from the README; `knowledge_assistant check` covers everything | reproducible setups | 8.1–8.4 | done |
 | 22 | V1 release | the full eval run, the numbers for the CV, a retro, tag `v1.0` | reading results honestly | all | done |
+| 23 | Model providers | every model call goes through a provider layer; Ollama is the first provider and the answers do not change; `config.toml` names the default provider and model | interfaces and adapters, the OpenAI-compatible protocol, local against hosted inference | epic 9 (new); ADR 0013 (new) | not started |
+| 24 | Gemini | `knowledge_assistant ask` answers through Google AI Studio with the key from `secrets.toml` (not in Git); the keywords JSON works; the provider's models are listed from its API; the trace names the provider | hosted LLM APIs: keys and secrets, free tiers and quotas, rate limits and retries, what the provider may do with the data | epic 9; ADR 0013 | not started |
+| 25 | Model picker with providers | the chat lists the local and the Gemini models; a provider without a key is greyed out with a hint saying which key goes in which file; an online model is marked: the found passages and the question go to the provider | showing availability and privacy in a UI | epic 9; ADR 0009 | not started |
+| 26 | Provider comparison | the evals on Gemini against the local baseline: scores, time to the answer, free-tier limits met; the default answer, keywords and judge models chosen | comparing hosted and local models fairly | epic 6; ADRs 0003, 0013 | not started |
+| 27 | V1.1 release | the README covers providers, keys and privacy; `knowledge_assistant check` covers the keys; the full eval run; tag `v1.1.0` | reading results honestly | all | not started |
+
+Steps 23 to 27 are V1.1: an online model as a second choice beside the local one, with Google AI Studio (Gemini) as the
+first provider because its free tier needs only a key. The local model stays, so the assistant still works without the
+internet. Books, Wikipedia, embeddings, the reranker and every store stay local; only the question and the found passages
+go to the online model. The code speaks the OpenAI-compatible protocol, so another provider (Groq, OpenRouter, Cloudflare
+Workers AI) is a block in the config, not a new step.
