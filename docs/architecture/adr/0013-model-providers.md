@@ -61,3 +61,12 @@ A. A provider is a name, an OpenAI-compatible address, how to find its key, and 
 - The evals record the provider of the answer, keywords and judge models (story 9.4), so runs on different
   providers are compared honestly.
 - ADR 0002 stands for the local runtime: Ollama through its OpenAI-compatible API is now one provider among others.
+
+## Final decision on the default models (step 26, 2026-12-19)
+
+Measured in lesson 26 (`evals/providers/`): the same 25 questions, the same search code and the same judge (Claude Sonnet through `claude -p`), Gemini on the free tier against the local baseline (`ornith:35b`).
+
+- **Answer and keywords: `ornith:35b` on Ollama stays the default** (Ihor's decision). `gemini-3.5-flash-lite` and `gemini-3.1-flash-lite` passed the gate and are within the noise of the baseline on correctness (0.58 and 0.59 against 0.62) and faithfulness (0.96 and 0.94 against 0.95), and 15 to 40 times faster to the answer (median 3.3 s and 1.3 s against 52 s). But they cover fewer key facts (`all_facts` 0.14 and 0.10 against 0.24) and contradict one more often (`not_contradicted` 0.86 against 0.95), and an online model sends the question and the passages away, so it is a choice the person makes in the picker, never a default (step 25).
+- **Judge: Claude Sonnet stays.** It is neither the model judged nor a Gemini model, so it favours neither side. A Gemini judge on the 19 hand-graded cases was not measured (`[eval] judge_provider` makes it possible).
+- **Pacing and quota:** `[gemini] min_seconds_between_requests` (6 s was enough for the two lite models; 15 s was not enough for `gemini-3-flash-preview` and `gemini-3.8-flash`, which answered 9 and 1 of 25 questions before every call got 429). A run stops after three questions in a row refused for quota and goes on with the same `--name`. A question whose keywords call fails is a failed question, not a search on the raw question.
+- **Open:** the two larger models were not measured to the end; a paid project or another day may change that.

@@ -46,6 +46,14 @@ def _git(*arguments: str) -> str:
         return ""
 
 
+def judge_via(settings: Settings) -> str:
+    """Where the judge runs, for the run's record: `claude-cli`, a provider name, or `openai-compatible` (a server by address)."""
+    config = settings.eval
+    if config.judge_backend == "claude-cli":
+        return "claude-cli"
+    return config.judge_provider or "openai-compatible"
+
+
 def new_run(settings: Settings, folder: Path, *, mode: str, thinking: str | None, top: int) -> dict:
     """The settings of a run, written once when the folder is made; a resumed run keeps the first."""
     path = folder / RUN
@@ -59,7 +67,7 @@ def new_run(settings: Settings, folder: Path, *, mode: str, thinking: str | None
         "keywords_provider": settings.llm.keywords_provider_name, "keywords_model": settings.llm.keywords_model_name, "thinking": thinking,
         "top": top, "depth": settings.eval.depth, "candidates": settings.search.candidates, "rrf_k": settings.search.rrf_k,
         "reranker": settings.models.reranker, "wiki": settings.wiki.model_dump(mode="json"),
-        "prompt_hash": _short_hash(SYSTEM), "judge": settings.eval.judge_model, "judge_version": JUDGE_VERSION,
+        "prompt_hash": _short_hash(SYSTEM), "judge": settings.eval.judge_model, "judge_via": judge_via(settings), "judge_version": JUDGE_VERSION,
         "set_hash": set_hash(settings.eval.questions_dir),
     }  # fmt: skip
     path.write_text(json.dumps(run, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -70,7 +78,7 @@ def set_judge(folder: Path, settings: Settings) -> None:
     """Grading again with another judge: the run now counts that judge's grades."""
     path = folder / RUN
     run = json.loads(path.read_text(encoding="utf-8"))
-    run["judge"], run["judge_version"] = settings.eval.judge_model, JUDGE_VERSION
+    run["judge"], run["judge_via"], run["judge_version"] = settings.eval.judge_model, judge_via(settings), JUDGE_VERSION
     path.write_text(json.dumps(run, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
@@ -92,7 +100,9 @@ def write_scores(questions: list[Question], folder: Path, baseline: Path | None)
         per_question[question.id] = score_question(question, answers.get(question.id), g) | {
             "type": question.type, "language": question.language,
         }  # fmt: skip
-    scores = {"run": run, "questions": per_question, "summary": summarize(per_question)}
+    summary = summarize(per_question)
+    summary["failed"] = {qid: str(a["error"]) for qid, a in answers.items() if a.get("error") and qid in per_question}  # asked, not answered
+    scores = {"run": run, "questions": per_question, "summary": summary}
     base = read_scores(baseline) if baseline is not None and baseline.resolve() != folder.resolve() else None
     result = gate(base, scores)
     scores["gate"] = {"passed": result.passed, "reasons": result.reasons, "baseline": base["run"]["name"] if base else None}

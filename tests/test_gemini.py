@@ -12,7 +12,7 @@ from pydantic import ValidationError
 from conftest import chat_chunk, usage_chunk
 from knowledge_assistant.config import GEMINI_BASE_URL, PROVIDERS, Settings
 from knowledge_assistant.llm import LLMError, chat_json, stream_chat
-from knowledge_assistant.providers import GeminiProvider, get_provider
+from knowledge_assistant.providers import GeminiProvider, QuotaError, get_provider
 
 KEY = "AIza-test-key-0123456789"
 
@@ -266,3 +266,57 @@ def test_the_saved_answer_names_the_provider():
     details = answer_details_without_search("gemini", "gemini-3.8-flash", Generation(text="x"))
 
     assert (details.model, details.details["provider"]) == ("gemini-3.8-flash", "gemini")
+
+
+# --- step 26: pacing, Gemma, the quota error --------------------------------------
+
+
+def test_gemma_does_not_accept_a_thinking_level_so_none_is_sent(fake_ollama):
+    """Found in step 26: Gemma through the compatible endpoint answers 400 "Thinking level is not supported"."""
+    fake = fake_ollama(chunks=[chat_chunk("x"), usage_chunk(1, 1)], replies=['{"a": 1}'])
+    settings = Settings(llm={"provider": "gemini", "answer_model": "gemma-4-31b-it"}, gemini={"base_url": fake.base_url, "api_key": KEY})
+
+    chat_json(settings, "s", "u", thinking="none")
+    stream_chat(settings, [{"role": "user", "content": "hi"}], thinking="high")
+
+    assert all("reasoning_effort" not in request for request in fake.requests)
+
+
+def test_requests_are_paced_by_the_minimum_gap_of_the_provider():
+    provider = get_provider(gemini_settings(min_seconds_between_requests=6.0))
+
+    waits = [provider.reserve_wait(clock=lambda t=t: t) for t in (100.0, 101.0, 101.5, 120.0)]
+
+    assert waits == [0.0, 5.0, 10.5, 0.0]  # the next request is booked 6 s after the one before it, even when asked together
+
+
+def test_without_a_gap_there_is_no_wait():
+    assert [get_provider(gemini_settings()).reserve_wait(clock=lambda: 5.0) for _ in range(3)] == [0.0, 0.0, 0.0]
+
+
+def test_a_paced_call_waits_before_it_is_sent(fake_ollama, monkeypatch):
+    fake = fake_ollama(chunks=[chat_chunk("x"), usage_chunk(1, 1)], replies=['{"a": 1}'])
+    slept: list[float] = []
+    monkeypatch.setattr("knowledge_assistant.providers.time.sleep", slept.append)
+    settings = gemini_settings(fake.base_url, min_seconds_between_requests=4.0)
+
+    stream_chat(settings, [{"role": "user", "content": "hi"}])
+    chat_json(settings, "s", "u")
+
+    assert len(fake.requests) == 2 and len(slept) == 1 and 0 < slept[0] <= 4.0
+
+
+def test_a_rate_limit_is_a_quota_error_so_a_run_can_tell_it_from_another_failure(fake_ollama):
+    fake = fake_ollama(chat_status=429, chat_error="Resource has been exhausted (e.g. check quota).")
+
+    with pytest.raises(QuotaError):
+        stream_chat(gemini_settings(fake.base_url), [{"role": "user", "content": "hi"}])
+
+
+def test_an_overload_is_not_a_quota_error(fake_ollama):
+    fake = fake_ollama(chat_status=503, chat_error="high demand")
+
+    with pytest.raises(LLMError) as raised:
+        stream_chat(gemini_settings(fake.base_url), [{"role": "user", "content": "hi"}])
+
+    assert not isinstance(raised.value, QuotaError)

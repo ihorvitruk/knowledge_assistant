@@ -49,6 +49,10 @@ def make_judge(settings: Settings):
         from knowledge_assistant.evals.claude_cli import claude_json
 
         return lambda system, user: claude_json(system, user, model=config.judge_model)
+    if config.judge_provider:
+        return lambda system, user: chat_json(
+            settings, system, user, thinking=config.judge_thinking, provider=config.judge_provider, model=config.judge_model,
+        )
     key = os.environ.get(config.judge_api_key_env) if config.judge_api_key_env else None
     if config.judge_api_key_env and not key:
         raise SystemExit(f"knowledge_assistant: the judge's key is not set: export {config.judge_api_key_env}=...")
@@ -238,4 +242,6 @@ def run_eval_command(args, load_search) -> int:
         set_judge(folder, settings)
         judge_run(questions, folder, make_judge(settings), settings.eval.judge_model, log=_say)
     code = _score(settings, questions, folder)
-    return EXIT_FAILED if outcome.failed else code
+    if outcome.stopped_on_quota:
+        _say("the run stopped on quota: the questions without an answer are asked again by the same command (same --name) later")
+    return EXIT_FAILED if outcome.failed or outcome.stopped_on_quota else code

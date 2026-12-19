@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 
 
 from knowledge_assistant.evals.questions import Planted, Question, SourceRef
@@ -142,3 +143,99 @@ def test_the_last_record_of_a_question_wins(tmp_path):
     path.write_text(json.dumps({"id": "q01", "error": "x"}) + "\n" + json.dumps({"id": "q01", "error": None, "answer": "ok"}) + "\n")
 
     assert read_records(path)[-1]["answer"] == "ok"
+
+
+# --- step 26: a used-up quota stops the run, and a stopped run goes on -------------
+
+
+def quota_pipeline(fail_ids: set[str]):
+    from knowledge_assistant.providers import QuotaError
+
+    base = pipeline()
+
+    def answer(messages):
+        if messages[-1]["content"][-6:] in fail_ids or "FAIL" in messages[-1]["content"]:
+            raise QuotaError("Google AI Studio refused the request: the free quota is used up (429).")
+        return base.answer(messages)
+
+    return Pipeline(search=base.search, answer=answer)
+
+
+def questions_numbered(n: int):
+    return [Question(id=f"q{i:02d}", question="FAIL" if i > 2 else "ok", language="en", type="one_source", key_facts=("a",),
+                     sources=(SourceRef("book", (1,), book="astro.pdf", pages=(5, 6)),)) for i in range(1, n + 1)]
+
+
+def test_after_three_quota_failures_in_a_row_the_run_stops_and_says_so(tmp_path):
+    outcome = run_answers(questions_numbered(8), quota_pipeline(set()), tmp_path, top=8, depth=20, max_quota_failures=3)
+
+    assert outcome.done == ["q01", "q02"]
+    assert outcome.failed == ["q03", "q04", "q05"]
+    assert outcome.stopped_on_quota is True
+    records = read_records(tmp_path / "answers.jsonl")
+    assert len(records) == 5  # the three not tried are not recorded as failures: they were never asked
+
+
+def test_a_success_between_quota_failures_resets_the_count(tmp_path):
+    questions = questions_numbered(2) + [
+        Question(id="q03", question="FAIL", language="en", type="one_source", key_facts=("a",), sources=()),
+        Question(id="q04", question="ok", language="en", type="one_source", key_facts=("a",), sources=()),
+        Question(id="q05", question="FAIL", language="en", type="one_source", key_facts=("a",), sources=()),
+    ]
+
+    outcome = run_answers(questions, quota_pipeline(set()), tmp_path, top=8, depth=20, max_quota_failures=2)
+
+    assert outcome.stopped_on_quota is False and outcome.failed == ["q03", "q05"]
+
+
+def test_a_run_stopped_on_quota_goes_on_with_the_questions_it_did_not_get_to(tmp_path):
+    run_answers(questions_numbered(5), quota_pipeline(set()), tmp_path, top=8, depth=20, max_quota_failures=2)
+
+    outcome = run_answers(questions_numbered(5), pipeline(), tmp_path, top=8, depth=20)
+
+    assert outcome.skipped == ["q01", "q02"]
+    assert outcome.done == ["q03", "q04", "q05"]  # the two that failed are asked again, and so are those never asked
+
+
+def test_other_failures_do_not_stop_the_run(tmp_path):
+    questions = [QUESTION, replace(QUESTION, id="q02", question="boom"), replace(QUESTION, id="q03")]
+
+    outcome = run_answers(questions, pipeline(), tmp_path, top=8, depth=20, max_quota_failures=1)
+
+    assert outcome.failed == ["q02"] and outcome.stopped_on_quota is False
+
+
+def test_a_question_whose_keywords_were_not_made_is_a_failure_so_it_is_asked_again(tmp_path):
+    """Found in step 26: a keywords call that fails on a rate limit falls back to the question itself and silently ruins the search score."""
+    base = pipeline()
+
+    def search(question, top):
+        found = base.search(question, top)
+        found.keywords_note = "the question itself, since the model gave none (Google AI Studio refused the request (429))"
+        return found
+
+    outcome = run_answers([QUESTION], Pipeline(search=search, answer=base.answer), tmp_path, top=8, depth=20)
+
+    assert outcome.failed == ["q01"]
+    (record,) = read_records(tmp_path / "answers.jsonl")
+    assert "keywords were not made" in record["error"] and "429" in record["error"]
+
+
+def test_the_record_keeps_how_the_keywords_were_made(tmp_path):
+    run_answers([QUESTION], pipeline(), tmp_path, top=8, depth=20)
+
+    (record,) = read_records(tmp_path / "answers.jsonl")
+    assert "keywords_note" in record
+
+
+def test_keywords_refused_for_quota_count_toward_stopping_the_run(tmp_path):
+    base = pipeline()
+
+    def search(question, top):
+        found = base.search(question, top)
+        found.keywords_note = "the question itself, since the model gave none (Google AI Studio refused the request (429))"
+        return found
+
+    outcome = run_answers(questions_numbered(6), Pipeline(search=search, answer=base.answer), tmp_path, top=8, depth=20, max_quota_failures=3)
+
+    assert outcome.failed == ["q01", "q02", "q03"] and outcome.stopped_on_quota is True

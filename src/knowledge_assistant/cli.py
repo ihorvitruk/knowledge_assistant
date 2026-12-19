@@ -584,7 +584,7 @@ def _wiki_keywords(settings: Settings, question: str, typed: str | None) -> tupl
         return made.query, f"made by {settings.llm.keywords_model_name} in {seconds:.1f} s"
     except (LLMError, KeywordsError) as error:
         print(f"knowledge_assistant: {error}; searching with the question itself", file=sys.stderr)
-        return question.strip(), "the question itself, since the model gave none"
+        return question.strip(), f"the question itself, since the model gave none ({error})"
 
 
 def make_search_keywords(question: str) -> int:

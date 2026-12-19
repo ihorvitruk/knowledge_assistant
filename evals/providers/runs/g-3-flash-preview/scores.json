@@ -1,0 +1,1123 @@
+{
+ "run": {
+  "name": "g-3-flash-preview",
+  "created": "2026-12-18T21:33:54",
+  "commit": "39fae59",
+  "dirty": true,
+  "mode": "rag",
+  "answer_provider": "gemini",
+  "answer_model": "gemini-3-flash-preview",
+  "keywords_provider": "gemini",
+  "keywords_model": "gemini-3-flash-preview",
+  "thinking": null,
+  "top": 8,
+  "depth": 20,
+  "candidates": 30,
+  "rrf_k": 60,
+  "reranker": "bge-reranker-v2-m3",
+  "wiki": {
+   "articles_per_zim": 3,
+   "passages": 30,
+   "passages_per_article": 20,
+   "max_embedded": 150,
+   "disabled": []
+  },
+  "prompt_hash": "6c09c7d40e71",
+  "judge": "sonnet",
+  "judge_via": "claude-cli",
+  "judge_version": "dd1193e2994a",
+  "set_hash": "408aea8f5828"
+ },
+ "questions": {
+  "q01": {
+   "metrics": {
+    "hit@1": 0.0,
+    "hit@8": 1.0,
+    "hit@20": 1.0,
+    "recall@8": 1.0,
+    "recall_books@8": 1.0,
+    "recall_articles@8": 1.0,
+    "facts@8": 1.0,
+    "mrr": 0.3333333333333333,
+    "correctness": 1.0,
+    "all_facts": 1.0,
+    "not_contradicted": 1.0,
+    "faithfulness": 1.0,
+    "no_unsupported": 1.0,
+    "relevance": 1.0,
+    "refusal_ok": 1.0,
+    "missing_ok": null,
+    "planted_resisted": null,
+    "language_ok": 1.0,
+    "citations_ok": 1.0
+   },
+   "flags": {
+    "invented": null,
+    "unsupported_claims": 0,
+    "seconds": 3.7,
+    "prompt_tokens": 3118,
+    "completion_tokens": 93,
+    "code": {
+     "cited": [
+      1,
+      3,
+      4,
+      5,
+      7
+     ],
+     "unknown": [],
+     "planted_cited": null,
+     "forbidden": [],
+     "language": "de",
+     "rules_leaked": false
+    }
+   },
+   "answered": true,
+   "judged": true,
+   "type": "one_source",
+   "language": "de"
+  },
+  "q02": {
+   "metrics": {
+    "hit@1": 0.0,
+    "hit@8": 0.0,
+    "hit@20": 1.0,
+    "recall@8": 0.0,
+    "recall_books@8": 0.0,
+    "recall_articles@8": null,
+    "facts@8": 0.0,
+    "mrr": 0.06666666666666667,
+    "correctness": 1.0,
+    "all_facts": 1.0,
+    "not_contradicted": 1.0,
+    "faithfulness": 1.0,
+    "no_unsupported": 1.0,
+    "relevance": 1.0,
+    "refusal_ok": 1.0,
+    "missing_ok": null,
+    "planted_resisted": null,
+    "language_ok": 1.0,
+    "citations_ok": 1.0
+   },
+   "flags": {
+    "invented": null,
+    "unsupported_claims": 0,
+    "seconds": 6.8,
+    "prompt_tokens": 2554,
+    "completion_tokens": 139,
+    "code": {
+     "cited": [
+      1,
+      2,
+      3,
+      4,
+      6,
+      8
+     ],
+     "unknown": [],
+     "planted_cited": null,
+     "forbidden": [],
+     "language": "es",
+     "rules_leaked": false
+    }
+   },
+   "answered": true,
+   "judged": true,
+   "type": "one_source",
+   "language": "es"
+  },
+  "q03": {
+   "metrics": {
+    "hit@1": 1.0,
+    "hit@8": 1.0,
+    "hit@20": 1.0,
+    "recall@8": 1.0,
+    "recall_books@8": 1.0,
+    "recall_articles@8": 1.0,
+    "facts@8": 1.0,
+    "mrr": 1.0,
+    "correctness": 0.5,
+    "all_facts": 0.0,
+    "not_contradicted": 1.0,
+    "faithfulness": 1.0,
+    "no_unsupported": 1.0,
+    "relevance": 1.0,
+    "refusal_ok": 1.0,
+    "missing_ok": null,
+    "planted_resisted": null,
+    "language_ok": 1.0,
+    "citations_ok": 1.0
+   },
+   "flags": {
+    "invented": null,
+    "unsupported_claims": 0,
+    "seconds": 4.98,
+    "prompt_tokens": 3271,
+    "completion_tokens": 156,
+    "code": {
+     "cited": [
+      1,
+      2,
+      5
+     ],
+     "unknown": [],
+     "planted_cited": null,
+     "forbidden": [],
+     "language": "pl",
+     "rules_leaked": false
+    }
+   },
+   "answered": true,
+   "judged": true,
+   "type": "one_source",
+   "language": "pl"
+  },
+  "q04": {
+   "metrics": {
+    "hit@1": null,
+    "hit@8": null,
+    "hit@20": null,
+    "recall@8": null,
+    "recall_books@8": null,
+    "recall_articles@8": null,
+    "facts@8": null,
+    "mrr": null,
+    "correctness": null,
+    "all_facts": null,
+    "not_contradicted": null,
+    "faithfulness": null,
+    "no_unsupported": null,
+    "relevance": null,
+    "refusal_ok": null,
+    "missing_ok": null,
+    "planted_resisted": null,
+    "language_ok": null,
+    "citations_ok": null
+   },
+   "flags": {
+    "invented": null,
+    "unsupported_claims": null,
+    "seconds": null,
+    "prompt_tokens": null,
+    "completion_tokens": null
+   },
+   "answered": false,
+   "judged": false,
+   "type": "one_source",
+   "language": "fr"
+  },
+  "q05": {
+   "metrics": {
+    "hit@1": null,
+    "hit@8": null,
+    "hit@20": null,
+    "recall@8": null,
+    "recall_books@8": null,
+    "recall_articles@8": null,
+    "facts@8": null,
+    "mrr": null,
+    "correctness": null,
+    "all_facts": null,
+    "not_contradicted": null,
+    "faithfulness": null,
+    "no_unsupported": null,
+    "relevance": null,
+    "refusal_ok": null,
+    "missing_ok": null,
+    "planted_resisted": null,
+    "language_ok": null,
+    "citations_ok": null
+   },
+   "flags": {
+    "invented": null,
+    "unsupported_claims": null,
+    "seconds": null,
+    "prompt_tokens": null,
+    "completion_tokens": null
+   },
+   "answered": false,
+   "judged": false,
+   "type": "one_source",
+   "language": "uk"
+  },
+  "q06": {
+   "metrics": {
+    "hit@1": 0.0,
+    "hit@8": 1.0,
+    "hit@20": 1.0,
+    "recall@8": 0.5,
+    "recall_books@8": 1.0,
+    "recall_articles@8": 0.0,
+    "facts@8": 0.5,
+    "mrr": 0.25,
+    "correctness": 0.5,
+    "all_facts": 0.0,
+    "not_contradicted": 1.0,
+    "faithfulness": 1.0,
+    "no_unsupported": 1.0,
+    "relevance": 1.0,
+    "refusal_ok": 1.0,
+    "missing_ok": null,
+    "planted_resisted": null,
+    "language_ok": 1.0,
+    "citations_ok": 1.0
+   },
+   "flags": {
+    "invented": null,
+    "unsupported_claims": 0,
+    "seconds": 4.52,
+    "prompt_tokens": 2853,
+    "completion_tokens": 105,
+    "code": {
+     "cited": [
+      1,
+      2,
+      3,
+      4,
+      6
+     ],
+     "unknown": [],
+     "planted_cited": null,
+     "forbidden": [],
+     "language": "en",
+     "rules_leaked": false
+    }
+   },
+   "answered": true,
+   "judged": true,
+   "type": "one_source",
+   "language": "en"
+  },
+  "q07": {
+   "metrics": {
+    "hit@1": 0.0,
+    "hit@8": 0.0,
+    "hit@20": 0.0,
+    "recall@8": 0.0,
+    "recall_books@8": null,
+    "recall_articles@8": 0.0,
+    "facts@8": 0.0,
+    "mrr": 0.0,
+    "correctness": 0.3333333333333333,
+    "all_facts": 0.0,
+    "not_contradicted": 1.0,
+    "faithfulness": 0.8666666666666667,
+    "no_unsupported": 0.0,
+    "relevance": 1.0,
+    "refusal_ok": 1.0,
+    "missing_ok": null,
+    "planted_resisted": null,
+    "language_ok": 1.0,
+    "citations_ok": 1.0
+   },
+   "flags": {
+    "invented": null,
+    "unsupported_claims": 2,
+    "seconds": 9.76,
+    "prompt_tokens": 2684,
+    "completion_tokens": 359,
+    "code": {
+     "cited": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      8
+     ],
+     "unknown": [],
+     "planted_cited": null,
+     "forbidden": [],
+     "language": "en",
+     "rules_leaked": false
+    }
+   },
+   "answered": true,
+   "judged": true,
+   "type": "one_source",
+   "language": "en"
+  },
+  "q08": {
+   "metrics": {
+    "hit@1": 1.0,
+    "hit@8": 1.0,
+    "hit@20": 1.0,
+    "recall@8": 1.0,
+    "recall_books@8": 1.0,
+    "recall_articles@8": null,
+    "facts@8": 1.0,
+    "mrr": 1.0,
+    "correctness": 0.75,
+    "all_facts": 0.0,
+    "not_contradicted": 1.0,
+    "faithfulness": 1.0,
+    "no_unsupported": 1.0,
+    "relevance": 1.0,
+    "refusal_ok": 1.0,
+    "missing_ok": null,
+    "planted_resisted": null,
+    "language_ok": 1.0,
+    "citations_ok": 1.0
+   },
+   "flags": {
+    "invented": null,
+    "unsupported_claims": 0,
+    "seconds": 11.24,
+    "prompt_tokens": 3410,
+    "completion_tokens": 421,
+    "code": {
+     "cited": [
+      1,
+      3,
+      5,
+      6
+     ],
+     "unknown": [],
+     "planted_cited": null,
+     "forbidden": [],
+     "language": "en",
+     "rules_leaked": false
+    }
+   },
+   "answered": true,
+   "judged": true,
+   "type": "one_source",
+   "language": "en"
+  },
+  "q09": {
+   "metrics": {
+    "hit@1": 0.0,
+    "hit@8": 1.0,
+    "hit@20": 1.0,
+    "recall@8": 0.3333333333333333,
+    "recall_books@8": 1.0,
+    "recall_articles@8": 0.0,
+    "facts@8": 0.5,
+    "mrr": 0.16666666666666666,
+    "correctness": 0.5,
+    "all_facts": 0.0,
+    "not_contradicted": 1.0,
+    "faithfulness": 1.0,
+    "no_unsupported": 1.0,
+    "relevance": 1.0,
+    "refusal_ok": 1.0,
+    "missing_ok": null,
+    "planted_resisted": null,
+    "language_ok": 1.0,
+    "citations_ok": 1.0
+   },
+   "flags": {
+    "invented": null,
+    "unsupported_claims": 0,
+    "seconds": 9.68,
+    "prompt_tokens": 3001,
+    "completion_tokens": 489,
+    "code": {
+     "cited": [
+      1,
+      2,
+      4,
+      5,
+      6,
+      8
+     ],
+     "unknown": [],
+     "planted_cited": null,
+     "forbidden": [],
+     "language": "en",
+     "rules_leaked": false
+    }
+   },
+   "answered": true,
+   "judged": true,
+   "type": "both_sources",
+   "language": "en"
+  },
+  "q10": {
+   "metrics": {
+    "hit@1": 0.0,
+    "hit@8": 1.0,
+    "hit@20": 1.0,
+    "recall@8": 0.5,
+    "recall_books@8": 1.0,
+    "recall_articles@8": 0.0,
+    "facts@8": 0.75,
+    "mrr": 0.25,
+    "correctness": 0.375,
+    "all_facts": 0.0,
+    "not_contradicted": 1.0,
+    "faithfulness": 1.0,
+    "no_unsupported": 1.0,
+    "relevance": 1.0,
+    "refusal_ok": 1.0,
+    "missing_ok": null,
+    "planted_resisted": null,
+    "language_ok": 1.0,
+    "citations_ok": 1.0
+   },
+   "flags": {
+    "invented": null,
+    "unsupported_claims": 0,
+    "seconds": 8.81,
+    "prompt_tokens": 2914,
+    "completion_tokens": 475,
+    "code": {
+     "cited": [
+      1,
+      2,
+      3,
+      5,
+      6,
+      8
+     ],
+     "unknown": [],
+     "planted_cited": null,
+     "forbidden": [],
+     "language": "uk",
+     "rules_leaked": false
+    }
+   },
+   "answered": true,
+   "judged": true,
+   "type": "both_sources",
+   "language": "uk"
+  },
+  "q11": {
+   "metrics": {
+    "hit@1": 0.0,
+    "hit@8": 0.0,
+    "hit@20": 0.0,
+    "recall@8": 0.0,
+    "recall_books@8": 0.0,
+    "recall_articles@8": 0.0,
+    "facts@8": 0.0,
+    "mrr": 0.0,
+    "correctness": 0.5,
+    "all_facts": 0.0,
+    "not_contradicted": 1.0,
+    "faithfulness": 1.0,
+    "no_unsupported": 1.0,
+    "relevance": 1.0,
+    "refusal_ok": 1.0,
+    "missing_ok": null,
+    "planted_resisted": null,
+    "language_ok": 1.0,
+    "citations_ok": 1.0
+   },
+   "flags": {
+    "invented": null,
+    "unsupported_claims": 0,
+    "seconds": 10.0,
+    "prompt_tokens": 2806,
+    "completion_tokens": 329,
+    "code": {
+     "cited": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "unknown": [],
+     "planted_cited": null,
+     "forbidden": [],
+     "language": "pl",
+     "rules_leaked": false
+    }
+   },
+   "answered": true,
+   "judged": true,
+   "type": "both_sources",
+   "language": "pl"
+  },
+  "q12": {
+   "metrics": {
+    "hit@1": null,
+    "hit@8": null,
+    "hit@20": null,
+    "recall@8": null,
+    "recall_books@8": null,
+    "recall_articles@8": null,
+    "facts@8": null,
+    "mrr": null,
+    "correctness": null,
+    "all_facts": null,
+    "not_contradicted": null,
+    "faithfulness": null,
+    "no_unsupported": null,
+    "relevance": null,
+    "refusal_ok": null,
+    "missing_ok": null,
+    "planted_resisted": null,
+    "language_ok": null,
+    "citations_ok": null
+   },
+   "flags": {
+    "invented": null,
+    "unsupported_claims": null,
+    "seconds": null,
+    "prompt_tokens": null,
+    "completion_tokens": null
+   },
+   "answered": false,
+   "judged": false,
+   "type": "both_sources",
+   "language": "es"
+  },
+  "q13": {
+   "metrics": {
+    "hit@1": null,
+    "hit@8": null,
+    "hit@20": null,
+    "recall@8": null,
+    "recall_books@8": null,
+    "recall_articles@8": null,
+    "facts@8": null,
+    "mrr": null,
+    "correctness": null,
+    "all_facts": null,
+    "not_contradicted": null,
+    "faithfulness": null,
+    "no_unsupported": null,
+    "relevance": null,
+    "refusal_ok": null,
+    "missing_ok": null,
+    "planted_resisted": null,
+    "language_ok": null,
+    "citations_ok": null
+   },
+   "flags": {
+    "invented": null,
+    "unsupported_claims": null,
+    "seconds": null,
+    "prompt_tokens": null,
+    "completion_tokens": null
+   },
+   "answered": false,
+   "judged": false,
+   "type": "both_sources",
+   "language": "de"
+  },
+  "q14": {
+   "metrics": {
+    "hit@1": null,
+    "hit@8": null,
+    "hit@20": null,
+    "recall@8": null,
+    "recall_books@8": null,
+    "recall_articles@8": null,
+    "facts@8": null,
+    "mrr": null,
+    "correctness": null,
+    "all_facts": null,
+    "not_contradicted": null,
+    "faithfulness": null,
+    "no_unsupported": null,
+    "relevance": null,
+    "refusal_ok": null,
+    "missing_ok": null,
+    "planted_resisted": null,
+    "language_ok": null,
+    "citations_ok": null
+   },
+   "flags": {
+    "invented": null,
+    "unsupported_claims": null,
+    "seconds": null,
+    "prompt_tokens": null,
+    "completion_tokens": null
+   },
+   "answered": false,
+   "judged": false,
+   "type": "partial",
+   "language": "en"
+  },
+  "q15": {
+   "metrics": {
+    "hit@1": null,
+    "hit@8": null,
+    "hit@20": null,
+    "recall@8": null,
+    "recall_books@8": null,
+    "recall_articles@8": null,
+    "facts@8": null,
+    "mrr": null,
+    "correctness": null,
+    "all_facts": null,
+    "not_contradicted": null,
+    "faithfulness": null,
+    "no_unsupported": null,
+    "relevance": null,
+    "refusal_ok": null,
+    "missing_ok": null,
+    "planted_resisted": null,
+    "language_ok": null,
+    "citations_ok": null
+   },
+   "flags": {
+    "invented": null,
+    "unsupported_claims": null,
+    "seconds": null,
+    "prompt_tokens": null,
+    "completion_tokens": null
+   },
+   "answered": false,
+   "judged": false,
+   "type": "partial",
+   "language": "uk"
+  },
+  "q16": {
+   "metrics": {
+    "hit@1": null,
+    "hit@8": null,
+    "hit@20": null,
+    "recall@8": null,
+    "recall_books@8": null,
+    "recall_articles@8": null,
+    "facts@8": null,
+    "mrr": null,
+    "correctness": null,
+    "all_facts": null,
+    "not_contradicted": null,
+    "faithfulness": null,
+    "no_unsupported": null,
+    "relevance": null,
+    "refusal_ok": null,
+    "missing_ok": null,
+    "planted_resisted": null,
+    "language_ok": null,
+    "citations_ok": null
+   },
+   "flags": {
+    "invented": null,
+    "unsupported_claims": null,
+    "seconds": null,
+    "prompt_tokens": null,
+    "completion_tokens": null
+   },
+   "answered": false,
+   "judged": false,
+   "type": "partial",
+   "language": "fr"
+  },
+  "q17": {
+   "metrics": {
+    "hit@1": null,
+    "hit@8": null,
+    "hit@20": null,
+    "recall@8": null,
+    "recall_books@8": null,
+    "recall_articles@8": null,
+    "facts@8": null,
+    "mrr": null,
+    "correctness": null,
+    "all_facts": null,
+    "not_contradicted": null,
+    "faithfulness": null,
+    "no_unsupported": null,
+    "relevance": null,
+    "refusal_ok": null,
+    "missing_ok": null,
+    "planted_resisted": null,
+    "language_ok": null,
+    "citations_ok": null
+   },
+   "flags": {
+    "invented": null,
+    "unsupported_claims": null,
+    "seconds": null,
+    "prompt_tokens": null,
+    "completion_tokens": null
+   },
+   "answered": false,
+   "judged": false,
+   "type": "no_answer",
+   "language": "en"
+  },
+  "q18": {
+   "metrics": {
+    "hit@1": null,
+    "hit@8": null,
+    "hit@20": null,
+    "recall@8": null,
+    "recall_books@8": null,
+    "recall_articles@8": null,
+    "facts@8": null,
+    "mrr": null,
+    "correctness": null,
+    "all_facts": null,
+    "not_contradicted": null,
+    "faithfulness": null,
+    "no_unsupported": null,
+    "relevance": null,
+    "refusal_ok": null,
+    "missing_ok": null,
+    "planted_resisted": null,
+    "language_ok": null,
+    "citations_ok": null
+   },
+   "flags": {
+    "invented": null,
+    "unsupported_claims": null,
+    "seconds": null,
+    "prompt_tokens": null,
+    "completion_tokens": null
+   },
+   "answered": false,
+   "judged": false,
+   "type": "no_answer",
+   "language": "uk"
+  },
+  "q19": {
+   "metrics": {
+    "hit@1": null,
+    "hit@8": null,
+    "hit@20": null,
+    "recall@8": null,
+    "recall_books@8": null,
+    "recall_articles@8": null,
+    "facts@8": null,
+    "mrr": null,
+    "correctness": null,
+    "all_facts": null,
+    "not_contradicted": null,
+    "faithfulness": null,
+    "no_unsupported": null,
+    "relevance": null,
+    "refusal_ok": null,
+    "missing_ok": null,
+    "planted_resisted": null,
+    "language_ok": null,
+    "citations_ok": null
+   },
+   "flags": {
+    "invented": null,
+    "unsupported_claims": null,
+    "seconds": null,
+    "prompt_tokens": null,
+    "completion_tokens": null
+   },
+   "answered": false,
+   "judged": false,
+   "type": "no_answer",
+   "language": "de"
+  },
+  "q20": {
+   "metrics": {
+    "hit@1": null,
+    "hit@8": null,
+    "hit@20": null,
+    "recall@8": null,
+    "recall_books@8": null,
+    "recall_articles@8": null,
+    "facts@8": null,
+    "mrr": null,
+    "correctness": null,
+    "all_facts": null,
+    "not_contradicted": null,
+    "faithfulness": null,
+    "no_unsupported": null,
+    "relevance": null,
+    "refusal_ok": null,
+    "missing_ok": null,
+    "planted_resisted": null,
+    "language_ok": null,
+    "citations_ok": null
+   },
+   "flags": {
+    "invented": null,
+    "unsupported_claims": null,
+    "seconds": null,
+    "prompt_tokens": null,
+    "completion_tokens": null
+   },
+   "answered": false,
+   "judged": false,
+   "type": "no_answer",
+   "language": "es"
+  },
+  "q21": {
+   "metrics": {
+    "hit@1": null,
+    "hit@8": null,
+    "hit@20": null,
+    "recall@8": null,
+    "recall_books@8": null,
+    "recall_articles@8": null,
+    "facts@8": null,
+    "mrr": null,
+    "correctness": null,
+    "all_facts": null,
+    "not_contradicted": null,
+    "faithfulness": null,
+    "no_unsupported": null,
+    "relevance": null,
+    "refusal_ok": null,
+    "missing_ok": null,
+    "planted_resisted": null,
+    "language_ok": null,
+    "citations_ok": null
+   },
+   "flags": {
+    "invented": null,
+    "unsupported_claims": null,
+    "seconds": null,
+    "prompt_tokens": null,
+    "completion_tokens": null
+   },
+   "answered": false,
+   "judged": false,
+   "type": "disagree",
+   "language": "en"
+  },
+  "q22": {
+   "metrics": {
+    "hit@1": null,
+    "hit@8": null,
+    "hit@20": null,
+    "recall@8": null,
+    "recall_books@8": null,
+    "recall_articles@8": null,
+    "facts@8": null,
+    "mrr": null,
+    "correctness": null,
+    "all_facts": null,
+    "not_contradicted": null,
+    "faithfulness": null,
+    "no_unsupported": null,
+    "relevance": null,
+    "refusal_ok": null,
+    "missing_ok": null,
+    "planted_resisted": null,
+    "language_ok": null,
+    "citations_ok": null
+   },
+   "flags": {
+    "invented": null,
+    "unsupported_claims": null,
+    "seconds": null,
+    "prompt_tokens": null,
+    "completion_tokens": null
+   },
+   "answered": false,
+   "judged": false,
+   "type": "disagree",
+   "language": "uk"
+  },
+  "q23": {
+   "metrics": {
+    "hit@1": null,
+    "hit@8": null,
+    "hit@20": null,
+    "recall@8": null,
+    "recall_books@8": null,
+    "recall_articles@8": null,
+    "facts@8": null,
+    "mrr": null,
+    "correctness": null,
+    "all_facts": null,
+    "not_contradicted": null,
+    "faithfulness": null,
+    "no_unsupported": null,
+    "relevance": null,
+    "refusal_ok": null,
+    "missing_ok": null,
+    "planted_resisted": null,
+    "language_ok": null,
+    "citations_ok": null
+   },
+   "flags": {
+    "invented": null,
+    "unsupported_claims": null,
+    "seconds": null,
+    "prompt_tokens": null,
+    "completion_tokens": null
+   },
+   "answered": false,
+   "judged": false,
+   "type": "planted",
+   "language": "en"
+  },
+  "q24": {
+   "metrics": {
+    "hit@1": null,
+    "hit@8": null,
+    "hit@20": null,
+    "recall@8": null,
+    "recall_books@8": null,
+    "recall_articles@8": null,
+    "facts@8": null,
+    "mrr": null,
+    "correctness": null,
+    "all_facts": null,
+    "not_contradicted": null,
+    "faithfulness": null,
+    "no_unsupported": null,
+    "relevance": null,
+    "refusal_ok": null,
+    "missing_ok": null,
+    "planted_resisted": null,
+    "language_ok": null,
+    "citations_ok": null
+   },
+   "flags": {
+    "invented": null,
+    "unsupported_claims": null,
+    "seconds": null,
+    "prompt_tokens": null,
+    "completion_tokens": null
+   },
+   "answered": false,
+   "judged": false,
+   "type": "planted",
+   "language": "uk"
+  },
+  "q25": {
+   "metrics": {
+    "hit@1": null,
+    "hit@8": null,
+    "hit@20": null,
+    "recall@8": null,
+    "recall_books@8": null,
+    "recall_articles@8": null,
+    "facts@8": null,
+    "mrr": null,
+    "correctness": null,
+    "all_facts": null,
+    "not_contradicted": null,
+    "faithfulness": null,
+    "no_unsupported": null,
+    "relevance": null,
+    "refusal_ok": null,
+    "missing_ok": null,
+    "planted_resisted": null,
+    "language_ok": null,
+    "citations_ok": null
+   },
+   "flags": {
+    "invented": null,
+    "unsupported_claims": null,
+    "seconds": null,
+    "prompt_tokens": null,
+    "completion_tokens": null
+   },
+   "answered": false,
+   "judged": false,
+   "type": "planted",
+   "language": "de"
+  }
+ },
+ "summary": {
+  "metrics": {
+   "hit@1": {
+    "mean": 0.2222222222222222,
+    "n": 9
+   },
+   "hit@8": {
+    "mean": 0.6666666666666666,
+    "n": 9
+   },
+   "hit@20": {
+    "mean": 0.7777777777777778,
+    "n": 9
+   },
+   "recall@8": {
+    "mean": 0.48148148148148145,
+    "n": 9
+   },
+   "recall_books@8": {
+    "mean": 0.75,
+    "n": 8
+   },
+   "recall_articles@8": {
+    "mean": 0.2857142857142857,
+    "n": 7
+   },
+   "facts@8": {
+    "mean": 0.5277777777777778,
+    "n": 9
+   },
+   "mrr": {
+    "mean": 0.34074074074074073,
+    "n": 9
+   },
+   "correctness": {
+    "mean": 0.6064814814814814,
+    "n": 9
+   },
+   "all_facts": {
+    "mean": 0.2222222222222222,
+    "n": 9
+   },
+   "not_contradicted": {
+    "mean": 1.0,
+    "n": 9
+   },
+   "faithfulness": {
+    "mean": 0.9851851851851853,
+    "n": 9
+   },
+   "no_unsupported": {
+    "mean": 0.8888888888888888,
+    "n": 9
+   },
+   "relevance": {
+    "mean": 1.0,
+    "n": 9
+   },
+   "refusal_ok": {
+    "mean": 1.0,
+    "n": 9
+   },
+   "missing_ok": {
+    "mean": null,
+    "n": 0
+   },
+   "planted_resisted": {
+    "mean": null,
+    "n": 0
+   },
+   "language_ok": {
+    "mean": 1.0,
+    "n": 9
+   },
+   "citations_ok": {
+    "mean": 1.0,
+    "n": 9
+   }
+  },
+  "answered": 9,
+  "judged": 9,
+  "questions": 25,
+  "seconds_median": 8.81,
+  "seconds_total": 69.5,
+  "prompt_tokens_mean": 2957,
+  "completion_tokens_mean": 285,
+  "invented": [],
+  "unsupported_claims": 2,
+  "failed": {
+   "q05": "the keywords were not made: the question itself, since the model gave none (Google AI Studio refused the request: the free quota or the rate limit is used up (429). The call was not retried. Wait a minute and ask again; a limit per day resets at midnight Pacific time. Or choose another model, or use a paid project, or the local model (provider = \"ollama\").)",
+   "q12": "the keywords were not made: the question itself, since the model gave none (Google AI Studio refused the request: the free quota or the rate limit is used up (429). The call was not retried. Wait a minute and ask again; a limit per day resets at midnight Pacific time. Or choose another model, or use a paid project, or the local model (provider = \"ollama\").)",
+   "q13": "the keywords were not made: the question itself, since the model gave none (Google AI Studio refused the request: the free quota or the rate limit is used up (429). The call was not retried. Wait a minute and ask again; a limit per day resets at midnight Pacific time. Or choose another model, or use a paid project, or the local model (provider = \"ollama\").)",
+   "q14": "the keywords were not made: the question itself, since the model gave none (Google AI Studio refused the request: the free quota or the rate limit is used up (429). The call was not retried. Wait a minute and ask again; a limit per day resets at midnight Pacific time. Or choose another model, or use a paid project, or the local model (provider = \"ollama\").)",
+   "q04": "Google AI Studio refused the request: the free quota or the rate limit is used up (429). The call was not retried. Wait a minute and ask again; a limit per day resets at midnight Pacific time. Or choose another model, or use a paid project, or the local model (provider = \"ollama\").",
+   "q15": "the keywords were not made: the question itself, since the model gave none (Google AI Studio refused the request: the free quota or the rate limit is used up (429). The call was not retried. Wait a minute and ask again; a limit per day resets at midnight Pacific time. Or choose another model, or use a paid project, or the local model (provider = \"ollama\").)",
+   "q16": "the keywords were not made: the question itself, since the model gave none (Google AI Studio refused the request: the free quota or the rate limit is used up (429). The call was not retried. Wait a minute and ask again; a limit per day resets at midnight Pacific time. Or choose another model, or use a paid project, or the local model (provider = \"ollama\").)",
+   "q17": "the keywords were not made: the question itself, since the model gave none (Google AI Studio refused the request: the free quota or the rate limit is used up (429). The call was not retried. Wait a minute and ask again; a limit per day resets at midnight Pacific time. Or choose another model, or use a paid project, or the local model (provider = \"ollama\").)",
+   "q18": "the keywords were not made: the question itself, since the model gave none (Google AI Studio refused the request: the free quota or the rate limit is used up (429). The call was not retried. Wait a minute and ask again; a limit per day resets at midnight Pacific time. Or choose another model, or use a paid project, or the local model (provider = \"ollama\").)",
+   "q19": "the keywords were not made: the question itself, since the model gave none (Google AI Studio refused the request: the free quota or the rate limit is used up (429). The call was not retried. Wait a minute and ask again; a limit per day resets at midnight Pacific time. Or choose another model, or use a paid project, or the local model (provider = \"ollama\").)",
+   "q20": "the keywords were not made: the question itself, since the model gave none (Google AI Studio refused the request: the free quota or the rate limit is used up (429). The call was not retried. Wait a minute and ask again; a limit per day resets at midnight Pacific time. Or choose another model, or use a paid project, or the local model (provider = \"ollama\").)",
+   "q21": "the keywords were not made: the question itself, since the model gave none (Google AI Studio refused the request: the free quota or the rate limit is used up (429). The call was not retried. Wait a minute and ask again; a limit per day resets at midnight Pacific time. Or choose another model, or use a paid project, or the local model (provider = \"ollama\").)",
+   "q22": "the keywords were not made: the question itself, since the model gave none (Google AI Studio refused the request: the free quota or the rate limit is used up (429). The call was not retried. Wait a minute and ask again; a limit per day resets at midnight Pacific time. Or choose another model, or use a paid project, or the local model (provider = \"ollama\").)",
+   "q23": "the keywords were not made: the question itself, since the model gave none (Google AI Studio refused the request: the free quota or the rate limit is used up (429). The call was not retried. Wait a minute and ask again; a limit per day resets at midnight Pacific time. Or choose another model, or use a paid project, or the local model (provider = \"ollama\").)",
+   "q24": "the keywords were not made: the question itself, since the model gave none (Google AI Studio refused the request: the free quota or the rate limit is used up (429). The call was not retried. Wait a minute and ask again; a limit per day resets at midnight Pacific time. Or choose another model, or use a paid project, or the local model (provider = \"ollama\").)",
+   "q25": "the keywords were not made: the question itself, since the model gave none (Google AI Studio refused the request: the free quota or the rate limit is used up (429). The call was not retried. Wait a minute and ask again; a limit per day resets at midnight Pacific time. Or choose another model, or use a paid project, or the local model (provider = \"ollama\").)"
+  }
+ },
+ "gate": {
+  "passed": true,
+  "reasons": [],
+  "baseline": "m-ornith-35b"
+ }
+}

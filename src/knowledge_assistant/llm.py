@@ -7,6 +7,7 @@ takes, loading and unloading it) goes through the provider as an optional capabi
 where it does not exist.
 """
 
+import asyncio
 import json
 import time
 from collections.abc import Callable
@@ -138,7 +139,7 @@ class _Reader:
 
 
 def _request(provider: Provider, model: str, messages: list[dict], thinking: str | None) -> dict:
-    effort = provider.reasoning_effort(thinking)
+    effort = provider.reasoning_effort(thinking, model)
     return {
         "model": model,
         "messages": messages,
@@ -157,6 +158,7 @@ def _stream_chat(
     clock: Callable[[], float],
 ) -> Generation:
     reader = _Reader(on_text, clock)
+    provider.wait_turn()
     with provider.translate_errors(model):
         for chunk in provider.client().chat.completions.create(**_request(provider, model, messages, thinking)):
             reader.feed(chunk)
@@ -181,6 +183,7 @@ async def astream_chat(
     provider, model = get_provider(settings), settings.llm.answer_model
     with tracing.span(trace_name, kind="generation", model=model, input=messages) as step:
         reader = _Reader(on_text, clock)
+        await asyncio.sleep(provider.reserve_wait())
         async with provider.async_client() as client:
             with provider.translate_errors(model):
                 stream = await client.chat.completions.create(**_request(provider, model, messages, thinking))
@@ -230,12 +233,13 @@ def chat_json(
         chosen = get_provider(settings, provider)
     model = model or settings.llm.answer_model
     client = chosen.client()
-    effort = chosen.reasoning_effort(thinking)
+    effort = chosen.reasoning_effort(thinking, model)
     extra_body = {"reasoning_effort": effort} if effort else None
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     with tracing.span(trace_name, kind="generation", model=model, input=messages) as step:
         with chosen.translate_errors(model):
             for attempt in range(1, attempts + 1):
+                chosen.wait_turn()
                 response = client.chat.completions.create(
                     model=model,
                     messages=messages,

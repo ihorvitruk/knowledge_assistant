@@ -15,6 +15,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -25,12 +26,19 @@ from knowledge_assistant.config import PROVIDERS, Settings
 
 DIAGNOSTIC_TIMEOUT_SECONDS = 3
 
+_next_slot: dict[str, float] = {}  # when the next request to a provider may go out, by provider and address
+_slot_lock = threading.Lock()
+
 
 class LLMError(Exception):
     """The model could not be reached or refused the request; the text says what to do."""
 
 
-class NoFreeQuota(LLMError):
+class QuotaError(LLMError):
+    """The provider refused for a rate limit or a used-up quota (HTTP 429): a run can tell this from any other failure."""
+
+
+class NoFreeQuota(QuotaError):
     """The provider has no free quota at all for this model (Google's 429 with `limit: 0`); waiting will not help."""
 
     def __init__(self, message: str, model: str):
@@ -56,6 +64,26 @@ class Provider:
     timeout_seconds: float
     label: str = "the model server"  # how errors call it
     online: bool = False  # the question and the passages leave the laptop (story 9.3 marks these)
+    min_interval_seconds: float = 0.0  # pacing: the least time between two requests (a free tier's requests per minute); 0 = none
+
+    # --- pacing --------------------------------------------------------------
+
+    def reserve_wait(self, clock: Callable[[], float] = time.monotonic) -> float:
+        """Book the next slot and say how long to wait for it. Requests asked together get slots one gap apart."""
+        if self.min_interval_seconds <= 0:
+            return 0.0
+        key = f"{self.name}@{self.base_url}"
+        with _slot_lock:
+            now = clock()
+            slot = max(now, _next_slot.get(key, now))
+            _next_slot[key] = slot + self.min_interval_seconds
+        return slot - now
+
+    def wait_turn(self) -> None:
+        """Sleep until this request's slot (at once when there is no pacing)."""
+        wait = self.reserve_wait()
+        if wait > 0:
+            time.sleep(wait)
 
     # --- the chat call -----------------------------------------------------
 
@@ -81,6 +109,8 @@ class Provider:
             if explained:
                 if self.is_no_quota(error.status_code, message):
                     raise NoFreeQuota(self.scrub(explained), model) from error
+                if error.status_code == 429:
+                    raise QuotaError(self.scrub(explained)) from error
                 raise LLMError(self.scrub(explained)) from error
             if error.status_code == 404 and "model" in message.lower() and "not found" in message.lower():
                 raise LLMError(self.model_missing(model)) from error
@@ -101,7 +131,7 @@ class Provider:
         """Whether this error says the model has no quota at all (not a limit that passes)."""
         return False
 
-    def reasoning_effort(self, thinking: str | None) -> str | None:
+    def reasoning_effort(self, thinking: str | None, model: str = "") -> str | None:
         """The `reasoning_effort` value to send for the asked thinking level (a provider may not accept every level)."""
         return thinking
 
@@ -235,7 +265,9 @@ class GeminiProvider(Provider):
     def model_missing(self, model: str) -> str:
         return f"the model '{model}' was not found at Google AI Studio. Pick a name from the model list."
 
-    def reasoning_effort(self, thinking: str | None) -> str | None:
+    def reasoning_effort(self, thinking: str | None, model: str = "") -> str | None:
+        if model.lower().startswith("gemma"):
+            return None  # Gemma answers 400 "Thinking level is not supported for this model" to any level (step 26)
         # Gemini 3 and newer cannot switch thinking off, and "none" is refused there; "low" is the lowest level they all accept.
         return "low" if thinking == "none" else thinking
 
@@ -345,6 +377,7 @@ def get_provider(settings: Settings, name: str | None = None) -> Provider:
             timeout_seconds=gemini.timeout_seconds,
             models_cache=gemini.models_cache,
             models_cache_seconds=gemini.models_cache_hours * 3600.0,
+            min_interval_seconds=gemini.min_seconds_between_requests,
         )
     raise LLMError(f"unknown provider '{name}'; the providers are: {', '.join(PROVIDERS)}")
 

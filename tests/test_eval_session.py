@@ -123,3 +123,56 @@ def test_the_real_judge_cases_are_valid():
     assert len(cases) >= 15 and len({c["id"] for c in cases}) == len(cases)
     assert {c["kind"] for c in cases} == {"fact", "claims", "refusal", "relevance", "missing"}
     assert all(c.get("trap") for c in cases)
+
+
+# --- step 26: the report names the providers and the failures ----------------------
+
+
+def test_the_run_names_the_providers_and_where_the_judge_runs(tmp_path):
+    settings = settings_in(tmp_path)
+
+    run = new_run(settings, tmp_path / "runs" / "r", mode="rag", thinking=None, top=8)
+
+    assert (run["answer_provider"], run["keywords_provider"]) == ("ollama", "ollama")
+    assert run["judge_via"] == "claude-cli"
+
+
+def test_a_judge_on_a_configured_provider_is_named_in_the_run(tmp_path):
+    settings = settings_in(tmp_path).model_copy(update={"eval": settings_in_eval(tmp_path, judge_backend="openai", judge_provider="gemini", judge_model="gemini-x")})
+
+    run = new_run(settings, tmp_path / "runs" / "r", mode="rag", thinking=None, top=8)
+
+    assert run["judge_via"] == "gemini" and run["judge"] == "gemini-x"
+
+
+def settings_in_eval(tmp_path, **more):
+    return Settings(eval={"questions_dir": tmp_path / "set", "runs_dir": tmp_path / "runs", "baseline_dir": tmp_path / "base", **more}).eval
+
+
+def test_the_report_names_the_provider_and_lists_what_failed_and_why(tmp_path):
+    settings = settings_in(tmp_path)
+    folder = tmp_path / "runs" / "r"
+    new_run(settings, folder, mode="rag", thinking=None, top=8)
+    failed = {"id": "q01", "mode": "rag", "error": "Google AI Studio refused the request: the free quota is used up (429)."}
+    (folder).mkdir(parents=True, exist_ok=True)
+    (folder / ANSWERS).write_text(json.dumps(failed) + "\n")
+
+    scores, _ = write_scores([QUESTION], folder, None)
+
+    assert scores["summary"]["failed"] == {"q01": failed["error"]}
+    report = (folder / "report.md").read_text()
+    assert "answer provider: ollama" in report
+    assert "failed 1" in report and "q01" in report and "429" in report
+
+
+def test_a_judge_on_a_provider_asks_that_provider_with_its_key(fake_ollama):
+    from knowledge_assistant.evals.command import make_judge
+
+    fake = fake_ollama(replies=['{"relevant": true}'])
+    settings = Settings(
+        eval={"judge_backend": "openai", "judge_provider": "gemini", "judge_model": "gemini-x", "judge_thinking": "none"},
+        gemini={"base_url": fake.base_url, "api_key": "AIza-test-key-0123456789"},
+    )
+
+    assert make_judge(settings)("system", "user") == {"relevant": True}
+    assert fake.auth_headers == ["Bearer AIza-test-key-0123456789"] and fake.requests[0]["model"] == "gemini-x"

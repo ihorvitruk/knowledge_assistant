@@ -1,0 +1,29 @@
+{
+  "name": "g-3-8-flash",
+  "created": "2026-12-18T21:45:57",
+  "commit": "39fae59",
+  "dirty": true,
+  "mode": "rag",
+  "answer_provider": "gemini",
+  "answer_model": "gemini-3.8-flash",
+  "keywords_provider": "gemini",
+  "keywords_model": "gemini-3.8-flash",
+  "thinking": null,
+  "top": 8,
+  "depth": 20,
+  "candidates": 30,
+  "rrf_k": 60,
+  "reranker": "bge-reranker-v2-m3",
+  "wiki": {
+    "articles_per_zim": 3,
+    "passages": 30,
+    "passages_per_article": 20,
+    "max_embedded": 150,
+    "disabled": []
+  },
+  "prompt_hash": "6c09c7d40e71",
+  "judge": "sonnet",
+  "judge_via": "claude-cli",
+  "judge_version": "dd1193e2994a",
+  "set_hash": "408aea8f5828"
+}

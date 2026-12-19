@@ -141,6 +141,8 @@ class GeminiSettings(Section):
     timeout_seconds: float = 120.0
     models_cache: Path = Path("library/models-cache.json")  # the model list kept between runs (a cache; safe to delete)
     models_cache_hours: float = 24.0
+    # The least time between two requests, so a long run (the evals) stays under the free tier's requests per minute; 0 = no pacing.
+    min_seconds_between_requests: float = Field(0.0, ge=0)
 
 
 class LLMSettings(Section):
@@ -182,6 +184,7 @@ class EvalSettings(Section):
     depth: int = Field(20, gt=0)  # passages the search is measured on; the model still reads `search.top`
     judge_backend: Literal["openai", "claude-cli"] = "claude-cli"  # an OpenAI-compatible server, or `claude -p`
     judge_model: str = "sonnet"  # the model that grades the answers (for claude-cli: sonnet, opus, or a full name)
+    judge_provider: str | None = None  # backend "openai": a configured provider (ollama, gemini) to ask, with its key; None uses `judge_base_url`
     judge_base_url: str | None = None  # backend "openai": the server; None is Ollama's `base_url`
     judge_api_key_env: str | None = None  # the environment variable that holds the judge server's key, if it needs one
     judge_thinking: str | None = "none"  # the judge's reasoning level; None leaves the model's default

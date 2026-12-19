@@ -17,6 +17,7 @@ from knowledge_assistant.answer.sources import Source
 from knowledge_assistant.evals.questions import Planted, Question
 from knowledge_assistant.evals.searchscore import Place, place_from_book, place_from_wiki_url
 from knowledge_assistant.llm import Generation, LLMError
+from knowledge_assistant.providers import QuotaError
 from knowledge_assistant.search import Combined, Ranked
 from knowledge_assistant.search.combined import SearchFailed
 
@@ -36,6 +37,7 @@ class RunOutcome:
     done: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
     failed: list[str] = field(default_factory=list)
+    stopped_on_quota: bool = False  # the run stopped early: the provider kept refusing for quota; the same name goes on later
 
 
 def read_records(path: Path) -> list[dict]:
@@ -74,7 +76,7 @@ def _place_dict(place: Place) -> dict:
 def _record(question: Question, mode: str) -> dict:
     return {
         "id": question.id, "mode": mode, "error": None, "keywords": "", "notes": [], "search_seconds": {},
-        "places": [], "given": [], "planted_number": None, "answer": "", "thinking_characters": 0,
+        "keywords_note": "", "places": [], "given": [], "planted_number": None, "answer": "", "thinking_characters": 0,
         "prompt_tokens": None, "completion_tokens": None, "seconds_total": None, "seconds_to_first_token": None,
     }  # fmt: skip
 
@@ -99,7 +101,13 @@ def _answer(question: Question, pipeline: Pipeline, top: int, depth: int, search
         messages = [{"role": "user", "content": question.question}]
     else:
         found = pipeline.search(question.question, depth)
-        record["keywords"], record["notes"] = found.keywords, list(found.notes)
+        record["keywords"], record["notes"], record["keywords_note"] = found.keywords, list(found.notes), found.keywords_note
+        if found.keywords_note.startswith("the question itself"):
+            # The search ran on the raw question, not on keywords: its scores would not be the model's. Fail, so a rerun asks again.
+            reason = f"the keywords were not made: {found.keywords_note}"
+            if "(429)" in found.keywords_note:  # the keywords call was refused for quota: the same kind of failure as a refused answer
+                raise QuotaError(reason)
+            raise SearchFailed(reason)
         record["search_seconds"] = {k: round(v, 2) for k, v in found.seconds.items()}
         record["places"] = [
             {
@@ -140,15 +148,20 @@ def run_answers(
     search: bool = True,
     log: Callable[[str], None] = lambda line: None,
     trace_session: str | None = None,
+    max_quota_failures: int = 3,
 ) -> RunOutcome:
     """Answer each question that has no good record yet, and append its record to `answers.jsonl` at once.
 
     The search asks for `depth` passages (to measure the search deeper than the model reads), the model gets the first `top`.
+    A provider that refuses `max_quota_failures` questions in a row for quota (a free tier used up) stops the run: asking
+    on would only fill the file with failures. The failures stay in the file, and the questions never asked have no record,
+    so the same run goes on later with the same name.
     """
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / ANSWERS
     existing = latest(read_records(path))
     outcome = RunOutcome()
+    quota_in_a_row = 0
     for number, question in enumerate(questions, start=1):
         if question.id in existing and existing[question.id]["error"] is None:
             outcome.skipped.append(question.id)
@@ -159,10 +172,16 @@ def run_answers(
             record = _record(question, "rag" if search else "no_search") | {"error": str(error)}
             outcome.failed.append(question.id)
             log(f"[{number}/{len(questions)}] {question.id}: FAILED: {error}")
+            quota_in_a_row = quota_in_a_row + 1 if isinstance(error, QuotaError) else 0
         else:
+            quota_in_a_row = 0
             outcome.done.append(question.id)
             log(f"[{number}/{len(questions)}] {question.id}: answered in {record['seconds_total']} s")
         with path.open("a", encoding="utf-8") as out:
             out.write(json.dumps(record, ensure_ascii=False) + "\n")
             out.flush()
+        if max_quota_failures and quota_in_a_row >= max_quota_failures:
+            outcome.stopped_on_quota = True
+            log(f"stopped: the provider refused {quota_in_a_row} questions in a row for quota. Run the same command later to go on.")
+            break
     return outcome

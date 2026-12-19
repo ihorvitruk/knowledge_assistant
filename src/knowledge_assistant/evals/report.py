@@ -14,13 +14,18 @@ def run_report(scores: dict, gate: GateResult | None) -> str:
         f"# Eval run {run['name']}",
         "",
         f"- date: {run['created']}; code: {run['commit']}{' (with changes not committed)' if run.get('dirty') else ''}",
-        f"- mode: {run['mode']}; answer model: {run['answer_model']}; thinking: {run['thinking'] or 'the default'}",
+        f"- mode: {run['mode']}; answer provider: {run.get('answer_provider', 'ollama')}; answer model: {run['answer_model']}; "
+        f"keywords: {run.get('keywords_provider', 'ollama')} {run.get('keywords_model', run['answer_model'])}; thinking: {run['thinking'] or 'the default'}",
         f"- search: top {run['top']} to the model, {run['depth']} measured; candidates {run['candidates']}, rrf_k {run['rrf_k']}; prompt {run['prompt_hash']}",
-        f"- judge: {run['judge']} (prompts {run['judge_version']}); question set {run['set_hash']}, {summary['questions']} questions",
+        f"- judge: {run['judge']} via {run.get('judge_via', 'claude-cli')} (prompts {run['judge_version']}); question set {run['set_hash']}, {summary['questions']} questions",
         f"- answered {summary['answered']}, judged {summary['judged']}; median {summary['seconds_median']} s an answer, "
         f"{summary['seconds_total']} s in all; mean prompt {summary['prompt_tokens_mean']} tokens, answer {summary['completion_tokens_mean']} tokens",
         "",
     ]
+    failed = summary.get("failed") or {}
+    if failed:
+        lines += [f"- **failed {len(failed)} of {summary['questions']}** (no answer; they count in no metric): " + ", ".join(sorted(failed)), ""]
+        lines += [f"  - {qid}: {reason}" for qid, reason in sorted(failed.items())] + [""]
     if gate is not None:
         lines += [f"## Gate: {'PASSED' if gate.passed else 'FAILED'}", ""]
         lines += [f"- {reason}" for reason in gate.reasons] or ["- no metric is worse than the baseline beyond the noise; no made-up answer"]
