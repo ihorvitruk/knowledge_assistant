@@ -1,6 +1,6 @@
 # Epic 9: Online models
 
-Status: released in V1.1: 20 of 22 acceptance criteria met, 2 partly met (`docs/release/v1.1.md`)
+Status: released in V1.1: 21 of 22 acceptance criteria met, 1 partly met (`docs/release/v1.1.md`)
 
 Next to the local model, the assistant can answer with an online model: Google AI Studio (Gemini) first.
 Ihor picks the provider and the model for each question, sees which ones are online, and knows what leaves

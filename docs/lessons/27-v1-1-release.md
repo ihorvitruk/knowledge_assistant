@@ -88,7 +88,7 @@ and criterion 9.5.3 ("tagged `v1.1.0`") stays "partly met" until he does. Both t
 - **The full eval run** `v1-1-release` on the default path, and `eval compare baseline v1-1-release`.
 - **The acceptance report** `docs/release/v1.1.md`: the release checks, the eval numbers, the 22 criteria of epic 9 with their verdicts, the limitations, what could come next, a retro.
 - **The statuses:** step 27 `done` in the plan (repository and Claude Docs), epic 9 and its stories (9.1 and 9.5 ticked), the product table, the ADR, the handoff and `CLAUDE.md` describe V1.1 as released.
-- **Proposed, not done:** the tag `v1.1.0`.
+- **Proposed, not done in the step:** the tag `v1.1.0`. Ihor made it on 2026-12-21 on the step's commit, and 9.5.3 became met.
 
 ## Measured on this laptop
 

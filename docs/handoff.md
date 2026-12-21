@@ -4,13 +4,13 @@ For a new session: read this file after `CLAUDE.md`. It holds what a session nee
 lessons or the ADRs: the state, the way of working, how to set up a machine, and what earlier steps found that later
 steps must use. Keep it current: at the end of every step, update the status and the findings (see "At the end of a step").
 
-Last updated: 2026-12-19, after step 27 (V1.1 release). V1 is tagged `v1.0.0`; `v1.1.0` is proposed to Ihor, not made.
+Last updated: 2026-12-19, after step 27 (V1.1 release). V1 is tagged `v1.0.0`, V1.1 `v1.1.0` (both annotated, pushed).
 
 ## Where we are
 
 - **V1 is released: steps 0 to 22 and 5.1 are done.** The acceptance report is `docs/release/v1.md` (release checks, the eval run against the baseline,
   the numbers for the CV, all 107 criteria with verdicts, known limitations, what V2 could be, a retro); lesson 22 explains it.
-- **V1.1 is released: steps 23 to 27 are done** (acceptance report `docs/release/v1.1.md`: 20 of 22 criteria of epic 9 met, 2 partly; lesson 27); there is no next step. V1.1 adds an online model beside the
+- **V1.1 is released: steps 23 to 27 are done** (acceptance report `docs/release/v1.1.md`: 21 of 22 criteria of epic 9 met, 1 partly (9.4: the larger Gemini models); lesson 27); there is no next step. V1.1 adds an online model beside the
   local one, decided with Ihor on 2026-12-18: (a) same repository and same plan, no separate project; steps run as before (a fresh session per step, a lesson
   in English and Ukrainian, one commit). (b) The first and only provider is **Google AI Studio (Gemini)**: free tier, one key, an official OpenAI-compatible
   endpoint. Rejected: the Claude API (paid; not free), a Claude subscription and the Agent SDK (a product for others must use an API key), Cloudflare Workers AI,
@@ -225,7 +225,7 @@ downloaded. Run `uv run pytest` from the project root (not from `tests/`).
     (b) **Full run on the default path `v1-1-release`: gate PASSED** against `m-ornith-35b`: hit@8 0.76, facts@8 0.65, correctness 0.65, faithfulness 0.96 (6 unsupported of 130), planted 3 of 3, refusal 1.00; the keywords and the 8 passages were identical to the baseline and to `v1-release` for 25 of 25 questions; answer median 41.8 s, P95 64.2 s; 39 min. Not accepted as the baseline (Ihor's choice).
     (c) `ask` answered with the local model while `KA_GEMINI__BASE_URL` pointed at a closed port; `check` stayed `ok`. 812 Python and 93 UI tests; the acceptance review (Opus) added the check that a Gemini role names a model Google lists, and the README note that `check` with a key calls Google.
     (d) **Not paid:** the two larger Gemini models. On 2026-12-19, after the quota reset, `gemini-3-flash-preview` answered 20 of 25 (run `g-3-flash-preview`, 11 new answers) and Google answered 429 to q21 to q23; grading was very slow and was stopped at 13 of 20 (no scores reported; the run goes on with the same `--name` and `KA_GEMINI__MIN_SECONDS_BETWEEN_REQUESTS=15`). `gemini-3.8-flash` (run `g-3-8-flash`, 1 answer) was not retried. **Not done either:** the README on a clean copy, a Gemini judge on `eval judge-check`, a warning in `ask` when the provider is online (V1.2 candidates are in the report).
-    (e) The tag `v1.1.0` was proposed to Ihor and not made. Nothing is committed until he says so.
+    (e) Committed as `3f967fa` and pushed; Ihor made the annotated tag `v1.1.0` on it on 2026-12-21, so criterion 9.5.3 is met.
 
 ## Standing permissions from Ihor
 

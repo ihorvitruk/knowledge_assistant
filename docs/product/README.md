@@ -19,4 +19,4 @@ so Git history shows how the product grew.
 | 6 | [Evals](epics/06-evals/epic.md) | the reference set from manual searches, metrics, baseline, gate | released (V1: 20/23 met, 2 partly met, 1 not met) |
 | 7 | [Tracing](epics/07-tracing/epic.md) | time, tokens and every search step for each answer | released (V1: 11/16 met, 4 partly met, 1 not met) |
 | 8 | [Setup](epics/08-setup/epic.md) | a README and a few commands that start everything | released (V1: 8/9 met, 1 partly met) |
-| 9 | [Online models](epics/09-online-models/epic.md) | Gemini answers beside the local model; the picker shows what is online and what leaves the laptop | released (V1.1: 20/22 met, 2 partly met) |
+| 9 | [Online models](epics/09-online-models/epic.md) | Gemini answers beside the local model; the picker shows what is online and what leaves the laptop | released (V1.1: 21/22 met, 1 partly met) |
