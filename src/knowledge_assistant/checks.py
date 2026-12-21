@@ -150,6 +150,64 @@ def check_ollama(settings: Settings) -> CheckResult:
     return CheckResult("ollama", True, f"Ollama at {root} has {', '.join(wanted)}")
 
 
+GEMINI_KEY_HINT = (
+    "create a key at https://aistudio.google.com/apikey and put it in secrets.toml (copy secrets.example.toml) as "
+    '[gemini] api_key = "...", or set KA_GEMINI__API_KEY; the README has the steps'
+)
+OPTIONAL_GEMINI_NOTE = "to turn it on, put a key in secrets.toml: see the README, 'Online models'"
+GEMINI_TIMEOUT_SECONDS = 10
+
+
+def check_gemini(settings: Settings) -> CheckResult:
+    """Google AI Studio: no key, a key it refuses, or a key it accepts. The key never appears in the result.
+
+    Gemini is optional: while no role uses it, no key, no network or a busy Google is a note, not a failure
+    (the local model works without it). When `[llm]` names it, every one of those fails.
+    """
+    llm = settings.llm
+    needed = "gemini" in (llm.provider, llm.keywords_provider_name)
+    gemini = settings.gemini
+    key = gemini.api_key.get_secret_value().strip() if gemini.api_key is not None else ""
+
+    def problem(detail: str, hint: str) -> CheckResult:
+        if needed:
+            return CheckResult("gemini", False, detail, hint)
+        # an `ok` line prints no hint, so the optional note carries the way to fix it
+        return CheckResult("gemini", True, f"{detail} (optional: nothing uses Gemini now; {OPTIONAL_GEMINI_NOTE})")
+
+    if not key:
+        return problem("no Gemini key, so the online model is off", GEMINI_KEY_HINT)
+
+    base = gemini.base_url.rstrip("/")
+    request = urllib.request.Request(f"{base}/models", headers={"Authorization": f"Bearer {key}"})
+    try:
+        with urllib.request.urlopen(request, timeout=GEMINI_TIMEOUT_SECONDS) as response:
+            body = json.loads(response.read())
+    except urllib.error.HTTPError as error:
+        if error.code in (400, 401, 403):
+            return CheckResult("gemini", False, f"Google AI Studio refused the key ({error.code})", GEMINI_KEY_HINT)
+        return problem(f"Google AI Studio answered {error.code}, so the key is not verified", "try again in a minute")
+    except (OSError, ValueError) as error:
+        reason = error.reason if isinstance(error, urllib.error.URLError) else error
+        return problem(f"no answer from Google AI Studio ({reason}), so the key is not verified", "check the internet connection")
+
+    listed = body.get("data", []) if isinstance(body, dict) else []
+    names = {str(item.get("id", "")).removeprefix("models/") for item in listed if isinstance(item, dict)}
+    # as the Ollama check does: a role set to Gemini must name a model Google lists (a typo would fail at the first question)
+    wanted = []
+    if llm.provider == "gemini":
+        wanted.append(llm.answer_model)
+    if llm.keywords_provider_name == "gemini" and llm.keywords_model_name not in wanted:
+        wanted.append(llm.keywords_model_name)
+    missing = [name for name in wanted if name not in names]
+    if missing:
+        return CheckResult(
+            "gemini", False, f"Google AI Studio accepted the key, but lists no model {', '.join(missing)}",
+            "set [llm] answer_model (or keywords_model) to a model Google lists; the chat's model picker shows them",
+        )
+    return CheckResult("gemini", True, f"Google AI Studio accepted the key ({len(names)} models listed, online: questions sent to it leave this computer)")
+
+
 def _missing_files(folder, names, weights=()) -> list[str]:
     missing = [name for name in names if not (folder / name).is_file()]
     if weights and not any((folder / name).is_file() for name in weights):
@@ -255,6 +313,7 @@ def run_checks(settings: Settings) -> list[CheckResult]:
         check_kiwix(settings),
         check_postgres(settings),
         check_ollama(settings),
+        check_gemini(settings),
         check_model_files(settings),
         check_books(settings),
         check_index(settings),

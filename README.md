@@ -1,11 +1,13 @@
 # Knowledge Assistant
 
-A fully local assistant that answers questions from my books and offline Wikipedia, with sources.
-Nothing leaves the laptop: the answer model runs in Ollama, the search runs in our own code, and the
-books and Wikipedia stay on disk. It is a learning project: every part is built from scratch and explained
-in a lesson, one lesson per step.
+A local assistant that answers questions from my books and offline Wikipedia, with sources.
+By default nothing leaves the laptop: the answer model runs in Ollama, the search runs in our own code, and the
+books and Wikipedia stay on disk. Since V1.1 you can also pick an online model (Google AI Studio, Gemini) for a
+question; then the question and the passages found for it go to Google (see "Online models (optional)" below).
+It is a learning project: every part is built from scratch and explained in a lesson, one lesson per step.
 
-**Status:** V1 is released (plan steps 0 to 22, 2026-12-15). The chat in the browser answers with `[n]` citations, shows the
+**Status:** V1.1 is released (plan steps 0 to 27, 2026-12-19): V1 plus an online model as a second choice, see
+[`docs/release/v1.1.md`](docs/release/v1.1.md). V1 was released on 2026-12-15 (plan steps 0 to 22). The chat in the browser answers with `[n]` citations, shows the
 sources and the details of each answer, and takes a thumbs up or down. What V1 does, measured, and what it does not do is in
 [`docs/release/v1.md`](docs/release/v1.md): on a hand-built set of 25 questions in 6 languages it invents no answer when the library
 has none, ignores planted instructions, and answers in the question's language; the right source reaches the model for 76% of the questions,
@@ -109,8 +111,9 @@ and in `config.toml`.
 uv run knowledge_assistant check
 ```
 
-One line per part: Qdrant, Kiwix, Postgres, Ollama and its models, the model files, the books, the book index, the chat
-database, the chat page (and Langfuse, if tracing is on). A part that is not ready says what is wrong and what to do,
+One line per part: Qdrant, Kiwix, Postgres, Ollama and its models, Google AI Studio (the Gemini key), the model files,
+the books, the book index, the chat database, the chat page (and Langfuse, if tracing is on). Without a Gemini key its line
+is still `ok` and says that the online model is off: it is optional (see "Online models" below). A part that is not ready says what is wrong and what to do,
 for example `what to do: build it with: uv run knowledge_assistant index`. Do the steps below, and run `check` again until
 every line says `ok`.
 
@@ -159,6 +162,50 @@ uv run knowledge_assistant serve
 ```
 
 Open <http://127.0.0.1:8000>. Stop it with Ctrl-C. The first question after a start is slower while the models load.
+
+## Online models (optional)
+
+The default is the local model, and it needs nothing from this section. If you want to pick an online model for some
+questions, the assistant can use Google AI Studio (Gemini). Only the model calls move there (the answer and the English
+keywords for the Wikipedia search). The embeddings, the reranker, the book index, Wikipedia, the chats and the tracing stay on
+your laptop.
+
+**What leaves the laptop.** For each question sent to an online model: the question, the passages found for it (pieces of your
+books and of Wikipedia, about 3,000 to 5,000 tokens) and the keywords request. Never the books as files, never your chats.
+The chat page marks an online model with a badge. The default never moves online by itself: you must pick the model.
+
+**What Google may do with it.** On the free tier ("Unpaid Services" in Google's terms) Google may use what you send and what the
+model answers to provide, improve and develop its products, and human reviewers may read it. On the paid tier it may not.
+The terms also ask you not to send sensitive or confidential content on the free tier, and (as of 2026-12-18) people in the
+European Economic Area, Switzerland and the United Kingdom may use only the paid services. These are the terms as we read them
+on 2026-12-18; they change, so read the current ones before you turn this on: <https://aistudio.google.com/docs/terms>
+(pricing and the free tier: <https://aistudio.google.com/docs/pricing>). If your books or questions are private, keep the local model.
+
+**Get a key and turn it on.**
+
+1. Open <https://aistudio.google.com/apikey>, sign in with a Google account and create an API key. The free tier needs no card.
+2. Copy the example and put the key in it. `secrets.toml` is ignored by Git; never put a key in `config.toml`, a chat or a commit:
+
+   ```bash
+   cp secrets.example.toml secrets.toml
+   ```
+
+   Then edit `secrets.toml` so it holds `[gemini]` and `api_key = "<your key>"`. Or set the environment variable
+   `KA_GEMINI__API_KEY` instead (it wins over the file).
+3. Check it. The line `gemini` says whether the key is missing, refused or accepted (it never prints the key). With a key set, every `check` asks Google whether it accepts the key (`GET /models`); no question or passage is sent:
+
+   ```bash
+   uv run knowledge_assistant check
+   ```
+
+4. Restart `serve` and open the model picker in the chat: the Google AI Studio models are listed under their own name. A provider
+   without a key is greyed out with a hint. In the terminal: `KA_LLM__PROVIDER=gemini KA_LLM__ANSWER_MODEL=<model> uv run knowledge_assistant ask "..."`.
+
+**What the free tier allows.** Some models only, with limits per minute and per day that Google changes and that its docs do not
+list for every model: <https://aistudio.google.com/docs/rate-limits>. A model with no free quota answers `429` with `limit: 0` and
+the assistant says so in plain words; a used-up quota resets at midnight Pacific time. Nothing is retried by itself, and
+`[gemini] min_seconds_between_requests` spaces the calls of an eval run. Measured on 2026-12-18, the `flash-lite` models answered in
+1 to 3 seconds and passed the eval gate; the bigger ones were often slow or refused (`docs/release/v1.1.md`, lesson 26).
 
 ## Stop and start
 
@@ -238,9 +285,10 @@ The tests use fakes and need none of the setup above, except that the chat-store
 
 ## Where to read
 
+- `docs/release/v1.1.md`: the V1.1 acceptance report (online models): what was checked, the eval numbers, every criterion of epic 9, the limits, a retro.
 - `docs/release/v1.md`: the V1 acceptance report: the release checks, the eval numbers, every story's criteria, the known limitations, a retro.
 - `docs/handoff.md`: where the project stands, what earlier steps found. Start here when you continue the work.
-- `docs/plan/README.md`: the 23 steps and their status.
+- `docs/plan/README.md`: the 28 steps (0 to 27) and their status.
 - `docs/lessons/`: one lesson for each step, in English (`NN-name.md`) and Ukrainian (`NN-name.uk.md`).
 - `docs/architecture/adr/`: the decisions (runtime, models, index, reranker, Kiwix, pipeline, API, UI, store, tracing).
 - `docs/product/`: the stories and the product description.

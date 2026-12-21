@@ -55,7 +55,7 @@ A. A provider is a name, an OpenAI-compatible address, how to find its key, and 
   `astream_chat`, `chat_json`) keep their shape, so `ask`, the API and the evals change little.
 - The settings move the model names out of `[ollama]` into a provider-neutral section; `[ollama]` keeps its
   address. `config.example.toml` and the README change with them.
-- `check` and `/api/health` check each provider; one without a key is "not set up", not a failure (step 27).
+- `check` and `/api/health` check each provider; one without a key is "not set up", not a failure (done in step 27: an `ok` line with a note while no role uses it, `FAIL` when `[llm]` does).
 - An online model sees the question and the found passages: the UI marks it (story 9.3), and the README says
   what the provider may do with the data (story 9.5). This is an accepted risk, not a ban.
 - The evals record the provider of the answer, keywords and judge models (story 9.4), so runs on different

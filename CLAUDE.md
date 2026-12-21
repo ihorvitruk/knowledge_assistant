@@ -1,6 +1,6 @@
 # Knowledge Assistant
 
-A fully local assistant that answers questions from my books and offline Wikipedia, with sources.
+A local assistant (the online model is optional) that answers questions from my books and offline Wikipedia, with sources.
 A learning project: every part is built from scratch and explained.
 
 ## Project documents (Claude Docs, read them with the docs tools)
@@ -10,8 +10,8 @@ A learning project: every part is built from scratch and explained.
 - Architecture: https://claude.ai/artifact/8KDKAnRZXnBhovEtTH9NgP
 - Implementation plan: https://claude.ai/artifact/DxTkzY2uvtZfKagb9d2xE6
 
-Current phase: implementation. **Read `docs/handoff.md` first**: it says where the project stands (V1, steps 0 to 22, is released;
-V1.1 is planned as steps 23 to 27 and the next is step 23), how Ihor and Claude work together, how to set up a machine, and what earlier steps found.
+Current phase: implementation. **Read `docs/handoff.md` first**: it says where the project stands (V1, steps 0 to 22, and V1.1, steps 23 to 27, are released;
+there is no next step: the V2 candidates are in `docs/release/v1.md` and `docs/release/v1.1.md`), how Ihor and Claude work together, how to set up a machine, and what earlier steps found.
 Then start from the plan: the first step whose status is not done.
 The same plan is kept in `docs/plan/README.md`; mark each step done in both when Ihor confirms its check,
 and update `docs/handoff.md` in the same commit.

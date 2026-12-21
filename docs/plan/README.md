@@ -26,7 +26,7 @@ Steps run on Sonnet; eval design and code review run on Opus.
 | Measure | 12–15 | Baseline: model chosen |
 | Product | 16–21 | Chat works: a clean clone runs |
 | Release | 22 | v1.0 |
-| Online models (V1.1) | 23–27 | Gemini answers beside the local model: v1.1 |
+| Online models (V1.1) | 23–27 | Gemini answers beside the local model: v1.1 (report `docs/release/v1.1.md`) |
 
 ## Steps
 
@@ -60,7 +60,7 @@ Steps run on Sonnet; eval design and code review run on Opus.
 | 24 | Gemini | `knowledge_assistant ask` answers through Google AI Studio with the key from `secrets.toml` (not in Git); the keywords JSON works; the provider's models are listed from its API; the trace names the provider | hosted LLM APIs: keys and secrets, free tiers and quotas, rate limits and retries, what the provider may do with the data | epic 9; ADR 0013 | done |
 | 25 | Model picker with providers | the chat lists the local and the Gemini models; a provider without a key is greyed out with a hint saying which key goes in which file; an online model is marked: the found passages and the question go to the provider | showing availability and privacy in a UI | epic 9; ADR 0009 | done |
 | 26 | Provider comparison | the evals on Gemini against the local baseline: scores, time to the answer, free-tier limits met; the default answer, keywords and judge models chosen | comparing hosted and local models fairly | epic 6; ADRs 0003, 0013 | done |
-| 27 | V1.1 release | the README covers providers, keys and privacy; `knowledge_assistant check` covers the keys; the full eval run; tag `v1.1.0` | reading results honestly | all | not started |
+| 27 | V1.1 release | the README covers providers, keys and privacy; `knowledge_assistant check` covers the keys; the full eval run; tag `v1.1.0` | reading results honestly | all | done |
 
 Steps 23 to 27 are V1.1: an online model as a second choice beside the local one, with Google AI Studio (Gemini) as the
 first provider because its free tier needs only a key. The local model stays, so the assistant still works without the

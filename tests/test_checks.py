@@ -5,6 +5,7 @@ import pytest
 
 from knowledge_assistant.checks import (
     check_books,
+    check_gemini,
     check_index,
     check_kiwix,
     check_model_files,
@@ -164,9 +165,10 @@ def test_run_checks_reports_every_service_in_order(free_port):
     results = run_checks(settings)
 
     assert [result.name for result in results] == [
-        "qdrant", "kiwix", "postgres", "ollama", "models", "books", "index", "schema", "ui",
+        "qdrant", "kiwix", "postgres", "ollama", "gemini", "models", "books", "index", "schema", "ui",
     ]
-    assert all(not result.ok and result.hint for result in results)
+    # Gemini is optional: with no key it is a note, not a failure
+    assert all(not result.ok and result.hint for result in results if result.name != "gemini")
 
 
 # --- Ollama ---------------------------------------------------------------
@@ -402,3 +404,90 @@ def test_run_checks_adds_tracing_only_when_it_is_on(free_port, enabled):
     )
 
     assert ("tracing" in [result.name for result in results]) == enabled
+
+
+# --- Gemini ---------------------------------------------------------------
+
+GEMINI_KEY = "AIza-check-key-0123456789"
+
+
+def gemini_settings(base_url: str, key: str | None = GEMINI_KEY, **llm) -> Settings:
+    gemini = {"base_url": base_url}
+    if key is not None:
+        gemini["api_key"] = key
+    return Settings(llm={"answer_model": "gemini-test", **llm}, gemini=gemini)
+
+
+def test_gemini_without_a_key_is_a_note_while_nothing_uses_it(free_port):
+    result = check_gemini(gemini_settings(f"http://127.0.0.1:{free_port}", key=None))
+
+    assert result.ok
+    assert "no Gemini key" in result.detail
+    assert "optional" in result.detail
+    assert "secrets.toml" in result.detail  # an ok line prints no hint, so the detail names the file
+
+
+def test_gemini_without_a_key_fails_when_it_is_the_answer_provider(free_port):
+    result = check_gemini(gemini_settings(f"http://127.0.0.1:{free_port}", key=None, provider="gemini"))
+
+    assert not result.ok
+    assert "secrets.toml" in result.hint
+    assert "KA_GEMINI__API_KEY" in result.hint
+
+
+def test_gemini_with_an_accepted_key_is_ready(serve):
+    body = json.dumps({"object": "list", "data": [{"id": "models/gemini-a"}, {"id": "models/gemini-b"}]})
+    base = serve({"/models": (200, body)})
+
+    result = check_gemini(gemini_settings(base))
+
+    assert result.ok
+    assert "accepted the key" in result.detail
+    assert "2 models" in result.detail
+
+
+@pytest.mark.parametrize("status", [400, 401, 403])
+def test_gemini_with_a_refused_key_fails_even_when_optional(serve, status):
+    base = serve({"/models": (status, json.dumps([{"error": {"message": "API key not valid"}}]))})
+
+    result = check_gemini(gemini_settings(base))
+
+    assert not result.ok
+    assert str(status) in result.detail
+    assert "secrets.toml" in result.hint
+
+
+def test_gemini_that_is_unreachable_is_a_note_unless_it_is_needed(free_port):
+    down = f"http://127.0.0.1:{free_port}"
+
+    optional = check_gemini(gemini_settings(down))
+    needed = check_gemini(gemini_settings(down, provider="gemini"))
+
+    assert optional.ok and "not verified" in optional.detail
+    assert not needed.ok and needed.hint
+
+
+def test_gemini_result_never_holds_the_key(serve, free_port):
+    base = serve({"/models": (403, "denied")})
+    results = [
+        check_gemini(gemini_settings(base)),
+        check_gemini(gemini_settings(f"http://127.0.0.1:{free_port}")),
+        check_gemini(gemini_settings(base, provider="gemini")),
+    ]
+
+    for result in results:
+        assert GEMINI_KEY not in result.detail
+        assert GEMINI_KEY not in result.hint
+
+
+def test_gemini_needed_checks_that_google_lists_the_configured_model(serve):
+    body = json.dumps({"object": "list", "data": [{"id": "models/gemini-test"}, {"id": "models/gemini-other"}]})
+    base = serve({"/models": (200, body)})
+
+    listed = check_gemini(gemini_settings(base, provider="gemini"))
+    typo = check_gemini(Settings(llm={"provider": "gemini", "answer_model": "gemini-tset"}, gemini={"base_url": base, "api_key": GEMINI_KEY}))
+
+    assert listed.ok
+    assert not typo.ok
+    assert "gemini-tset" in typo.detail
+    assert typo.hint
