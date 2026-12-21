@@ -3,8 +3,8 @@ question = "I have a plastic sheet and some empty PET bottles. How do I build a 
 language = "en"
 type = "both_sources"
 key_facts = [
-  "solar still: dig a hole about 90 cm across and 45 cm deep, a container in the centre, plastic sheet over it weighted into a cone with a stone",
-  "a solar still collects at least about 570 ml (1 pint) in 24 hours",
+  "solar still: dig a bowl-shaped hole about 1 m across and 60 cm deep, a container in a sump at the centre, plastic sheet over it with a rock in the middle, lowered into a cone over the container",
+  "one still is not enough for one person: build three or more",
   "SODIS: clear PET bottles of 2 litres or less, filled with clear water, in the sun",
   "at least 6 hours in sun (under 50% cloud), 2 days when cloudy; continuous rain does not work",
 ]
@@ -12,8 +12,8 @@ notes = "Two methods: distillation from the book, disinfection from the articles
 
 [[sources]]
 kind = "book"
-book = "John 'lofty' Wiseman - SAS Survival Handbook, Revised Edition_ For Any Climate, in Any Situation-Harper Paperbacks (2009).pdf"
-pages = [45]
+book = "atp-3-50-21-survival-2018.pdf"
+pages = [64, 65]
 facts = [1, 2]
 
 [[sources]]

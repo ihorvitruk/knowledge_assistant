@@ -210,7 +210,9 @@ Id точки не випадковий. Це **UUID версії 5**: хеш ф
 | Питання | Найкращий фрагмент |
 | --- | --- |
 | how do I make water safe to drink? | ATP 3-50.21 Survival, сторінки 68-69: "Charcoal from a fire can also be used to improve water..." |
-| Як зупинити кровотечу? | SAS Survival Handbook, сторінки 408-409: "Immediate steps must be taken to stop the flow of blood..." |
+| Як зупинити кровотечу? | The Ship Captain's Medical Guide, розділ 1, сторінка 16: "This will prevent blood running down into the throat and lungs..." |
+
+Другий рядок запущено ще раз 2026-12-21, після того як SAS Survival Handbook прибрали з бібліотеки; до того найкращим фрагментом були його сторінки 408-409.
 
 ## Чого це не робить
 

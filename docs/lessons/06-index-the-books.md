@@ -202,7 +202,9 @@ by the meaning vector alone (search proper comes in step 7):
 | Question | Best passage |
 | --- | --- |
 | how do I make water safe to drink? | ATP 3-50.21 Survival, pages 68-69: "Charcoal from a fire can also be used to improve water..." |
-| a question about stopping bleeding, in another language | SAS Survival Handbook, pages 408-409: "Immediate steps must be taken to stop the flow of blood..." |
+| a question about stopping bleeding, in another language | The Ship Captain's Medical Guide, chapter 1, page 16: "This will prevent blood running down into the throat and lungs..." |
+
+The second row was run again on 2026-12-21, after the SAS Survival Handbook left the library; before, its pages 408-409 were the best passage.
 
 ## What this does not do
 

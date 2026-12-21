@@ -63,7 +63,7 @@ Downloaded on 2026-11-19 unless marked otherwise; every file was checked for a t
 | Chemistry 2e | OpenStax, https://openstax.org | chemistry | in library |
 | Astronomy 2e | OpenStax, https://openstax.org | astronomy | in library |
 | Anatomy and Physiology 2e | OpenStax, https://openstax.org | the human body | in library |
-| SAS Survival Handbook, revised edition (2009) | Ihor's own copy | survival | in library |
+| SAS Survival Handbook, revised edition (2009) | a commercial book (Ihor's own copy) | survival | removed on 2026-12-21: the library keeps only books that may be shared; lessons 4 to 12 still name it, because it was in the library when they were written |
 | Where There Is No Doctor | Hesperian, https://hesperian.org | village medicine and first aid | not downloaded: the full PDF is sold; chapters can be read free on the Hesperian HealthWiki |
 | Where There Is No Dentist | Hesperian, https://hesperian.org | dental care | not downloaded, same reason |
 | Where Women Have No Doctor | Hesperian, https://hesperian.org | women's health | not downloaded, same reason |
